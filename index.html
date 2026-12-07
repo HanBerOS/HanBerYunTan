@@ -94,6 +94,8 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
       }
     }
     render(false);
+    /* v9.81 流畅度：进度满额且进场收尾后停止 rAF，避免后台无限帧空转与每帧 querySelectorAll */
+    if (loaded && displayed >= 100 && topDone) return;
     requestAnimationFrame(tick);
   }
 
@@ -152,7 +154,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.79';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.80';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -468,6 +470,9 @@ body {
   line-height: 1.65;
   transition: background .3s, color .3s;
 }
+/* v9.81 细节：文本选中高亮跟随主题主色，深/浅底都保持白字可读 */
+::selection { background: var(--accent); color: #fff; }
+::-moz-selection { background: var(--accent); color: #fff; }
 h1, h2, h3 { line-height: 1.3; }
 a { color: inherit; text-decoration: none; }
 button { font-family: inherit; cursor: pointer; }
@@ -919,6 +924,7 @@ body[data-theme].dark-theme .chat-row.theirs .chat-bubble { background: rgba(255
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px;
   border: none; background: transparent; color: var(--ink); font-size: 14px;
   text-align: left; cursor: pointer; border-radius: 10px;
+  transition: background-color .16s ease, color .16s ease;
 }
 .chat-action-menu button:hover { background: var(--accent-soft); color: var(--accent); }
 .chat-action-menu button.danger { color: #EF4444; }
@@ -3763,6 +3769,7 @@ body[data-theme] .input:focus, body[data-theme] .textarea:focus, body[data-theme
 img.hb810-img{opacity:0;filter:saturate(.9);transition:opacity .35s ease,filter .35s ease}
 img.hb810-img.hb810-loaded{opacity:1;filter:none}
 img.hb810-img.hb810-broken{opacity:1;min-height:80px;background:repeating-linear-gradient(45deg,rgba(0,0,0,.05) 0 6px transparent 6px 12px)}
+body[data-theme].dark-theme img.hb810-img.hb810-broken{background:repeating-linear-gradient(45deg,rgba(255,255,255,.08) 0 6px transparent 6px 12px)}
 
 /* 表单错误：横向抖动 */
 @keyframes hb810Shake{10%,90%{transform:translateX(-1px)}20%,80%{transform:translateX(2px)}30%,50%,70%{transform:translateX(-3px)}40%,60%{transform:translateX(3px)}100%{transform:none}}
@@ -4390,12 +4397,14 @@ body[data-glass].hb815-official { color-scheme: dark; }
    在手机上「按下去一点反应都没有」—— 它们的 :active 只写在 @media (hover:hover) 里。
    :active 是手指与鼠标都存在的状态，把缩放提到媒体查询外面统一给。 */
 .chip:active, .tag:active, .nav-link:active, .icon-btn:active, .theme-item:active { transform: scale(.955); }
-.notif-item:active, .chat-list-item:active { transform: scale(.988); }
+.notif-item:active, .chat-list-item:active, .comment-item:active { transform: scale(.988); }
 @media (prefers-reduced-motion: reduce) {
   .chip:active, .tag:active, .nav-link:active, .icon-btn:active, .theme-item:active,
-  .notif-item:active, .chat-list-item:active { transform: none; }
+  .notif-item:active, .chat-list-item:active, .comment-item:active { transform: none; }
 }
 .btn, .chip, .tag, .icon-btn, .nav-link, .theme-item { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+/* 纯文字小按钮：只补颜色过渡，不做缩放，避免轻量点按显得抖 */
+.hist-clear, .hb-fold-more, .hb-lowq-btn { transition: color .16s ease, background-color .16s ease; }
 input, textarea, select { transition: border-color .16s ease, box-shadow .18s ease, background .16s ease; }
 input:focus-visible, textarea:focus-visible, select:focus-visible {
   outline: none;
@@ -4501,14 +4510,19 @@ a:not([class]):active { opacity: .7; }
    大面不加 filter：卡片本身压着 backdrop-filter，再叠亮度滤镜就会回到"光标卡"的老问题。
    统一 transition，松手回弹才顺。 */
 .post-item:active, .app-card:active { transform: translateY(0) scale(.99); }
-.theme-item:active, .hb86-tile:active, .settings-nav:active, .lp-item:active, .book-card:active, .task-card:active { transform: scale(.978); }
-.chip:active, .tag:active, .nav-link:active, .icon-btn:active { transform: scale(.955); }
-.btn:active { transform: scale(.97); }
-.post-item, .app-card, .theme-item, .hb86-tile, .settings-nav, .lp-item, .book-card, .task-card, .chip, .tag, .nav-link, .icon-btn, .btn {
+.theme-item:active, .hb86-tile:active, .settings-nav:active, .lp-item:active, .book-card:active, .task-card:active,
+.vote-opt:active, .hist-item:active, .sound-row:active, .sound-item:active { transform: scale(.978); }
+.chip:active, .tag:active, .nav-link:active, .icon-btn:active, .back-btn:active, .pin-btn:active { transform: scale(.955); }
+.btn:active, .like-btn:active { transform: scale(.97); }
+.post-item, .app-card, .theme-item, .hb86-tile, .settings-nav, .lp-item, .book-card, .task-card, .chip, .tag, .nav-link, .icon-btn, .btn,
+.vote-opt, .hist-item, .sound-row, .comment-item, .notif-item, .chat-list-item, .sound-item, .like-btn, .back-btn, .pin-btn {
   transition: transform .16s cubic-bezier(.2,.8,.3,1), background-color .16s ease, border-color .16s ease, color .16s ease;
 }
 @media (prefers-reduced-motion: reduce) {
-  .post-item:active, .app-card:active, .theme-item:active, .hb86-tile:active, .settings-nav:active, .lp-item:active, .book-card:active, .task-card:active, .chip:active, .tag:active, .nav-link:active, .icon-btn:active, .btn:active { transform: none !important; }
+  .post-item:active, .app-card:active, .theme-item:active, .hb86-tile:active, .settings-nav:active, .lp-item:active, .book-card:active, .task-card:active, .chip:active, .tag:active, .nav-link:active, .icon-btn:active, .btn:active,
+  .vote-opt:active, .hist-item:active, .sound-row:active,
+  .comment-item:active, .notif-item:active, .chat-list-item:active,
+  .sound-item:active, .like-btn:active, .back-btn:active, .pin-btn:active { transform: none !important; }
 }
 
 /* ===== v9.64 花字字体：字库放在同目录 fonts/ 里，点哪个才下载哪个 ===== */
@@ -4678,6 +4692,8 @@ body:not([data-glass])[data-theme].light-theme .app-card {
       </div>
     </div>
     <div id="ann-banner" style="display:none;margin-bottom:12px"></div>
+    <div id="daily-topic" style="display:none;margin-bottom:12px"></div>
+    <div id="firstpost-guide" style="display:none;margin-bottom:12px"></div>
     <div id="ctx-chips" style="display:none;margin-bottom:10px;overflow-x:auto;white-space:nowrap;padding-bottom:4px"></div>
     <div class="post-list" id="post-list"></div>
   </section>
@@ -7590,6 +7606,14 @@ var CloudStore = {
       method: 'POST', headers: this._h(), body: JSON.stringify({ p_post: postId, p_content: (content || '').slice(0, 50) })
     }).then(this._check).then(function () { return true; }).catch(function () { return false; });
   },
+  /* v9.80 点赞通知：给帖子作者发一条 like 通知（失败不阻断点赞） */
+  notifyLike: function (postId) {
+    if (!session) return Promise.resolve(false);
+    var c = this._cfg();
+    return this._fetch(c.url + '/rest/v1/rpc/hb_notify_like', {
+      method: 'POST', headers: this._h(), body: JSON.stringify({ p_post: postId })
+    }).then(this._check).then(function () { return true; }).catch(function () { return false; });
+  },
   lotteryDraw: function (postId) {
     var c = this._cfg();
     return this._fetch(c.url + '/rest/v1/rpc/lottery_draw', { method: 'POST', headers: this._h(), body: JSON.stringify({ p_post: postId }) })
@@ -9586,7 +9610,7 @@ function renderNav() {
 
   if (session) {
     html += '<a class="nav-link" href="#/new"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span class="nav-label">' + t("nav.new") + '</span></a>';
-    html += '<a class="nav-link" href="#/notifications"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>' + (unreadCount > 0 ? '<span class="badge-dot">' + (unreadCount > 99 ? '99+' : unreadCount) + '</span>' : '') + '</a>';
+    html += '<a class="nav-link" href="#/notifications"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>' + (unreadCount > 0 ? '<span class="badge-dot" id="nav-unread-badge">' + (unreadCount > 99 ? '99+' : unreadCount) + '</span>' : '') + '</a>';
     html += '<a class="nav-link" href="#/messages"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="nav-label">' + t("nav.chat") + '</span></a>';
     html += '<a class="nav-link" href="#/profile">' + avatarHtml(session.username, '', session.avatar_url) + '</a>';
     html += '<a class="nav-link" href="#/tasks" title="' + t('nav.tasks') + '"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span class="nav-label">' + t('nav.tasks') + '</span></a>';
@@ -9599,7 +9623,7 @@ function renderNav() {
     html += '<a class="nav-link" href="#/quiz" title="默契问卷"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span class="nav-label">问卷</span></a>';
     html += '<a class="nav-link" href="#/feedback" title="' + t('nav.feedback') + '"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg><span class="nav-label">' + t('nav.feedback') + '</span></a>';
     html += '<a class="nav-link" href="#/rank" title="' + t('nav.rank') + '"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M6 4h12v4a6 6 0 0 1-12 0z"/><rect x="6" y="4" width="12" height="4"/></svg><span class="nav-label">' + t('nav.rank') + '</span></a>';
-    html += (window._coins !== undefined ? '<span class="nav-link" style="display:flex;align-items:center;gap:3px;color:#d9a03f;font-weight:600" title="金币">🪙 ' + (window._coins || 0) + '</span>' : '');
+    html += (window._coins !== undefined ? '<span class="nav-link" id="nav-coins" style="display:flex;align-items:center;gap:3px;color:#d9a03f;font-weight:600" title="金币">🪙 ' + (window._coins || 0) + '</span>' : '');
     html += '<a class="nav-link" href="#/settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.16a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.16a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.16a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.16a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></a>';
     html += '<a class="nav-link" href="#" data-action="logout" title="' + t("nav.logout") + '"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></a>';
   } else {
@@ -9619,6 +9643,30 @@ function renderNav() {
   updateInstallBtn();
 }
 
+/* v9.81 流畅度：未读角标 / 金币只做局部补绘，30s 轮询不再整段重建导航 innerHTML */
+function patchNavCounts() {
+  var nav = $('#nav');
+  if (!nav) return;
+  var link = nav.querySelector('a[href="#/notifications"]');
+  var badge = nav.querySelector('#nav-unread-badge');
+  if (link) {
+    if (unreadCount > 0) {
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.id = 'nav-unread-badge';
+        badge.className = 'badge-dot';
+        link.appendChild(badge);
+      }
+      badge.textContent = unreadCount > 99 ? '99+' : unreadCount;
+    } else if (badge) { badge.remove(); }
+  }
+  var coin = nav.querySelector('#nav-coins');
+  if (window._coins !== undefined) {
+    if (!coin) { renderNav(); return; }  /* 金币节点当初没渲染（首帧 _coins 未定），回退整绘 */
+    coin.textContent = '🪙 ' + (window._coins || 0);
+  }
+}
+
 var _hbUnreadAt = 0;
 function loadUnread(force) {
   if (!session || !isCloud()) { unreadCount = 0; renderNav(); return; }
@@ -9629,7 +9677,7 @@ function loadUnread(force) {
   _hbUnreadAt = _now;
   CloudStore.getNotifications().then(function (res) {
     unreadCount = res.unread || 0;
-    renderNav();
+    patchNavCounts();
   }).catch(function () {});
 }
 
@@ -9637,6 +9685,8 @@ function loadUnread(force) {
  * 首页
  * ============================================================ */
 var homeState = { category: 'all', keyword: '', circle: '', topic: '' };
+/* v9.80 发帖预填：从每日话题/首帖引导跳入发帖页时携带标题与正文草稿 */
+var hbNewPrefill = null;
 /* v8.3 U01：首页分页（客户端切片，避免一次渲染上百条） */
 var PAGE_SIZE = 12;
 var homePager = { key: '', page: 1, args: null, total: 0, obs: null };
@@ -9681,7 +9731,7 @@ function petHtml(petName, petImg, sizeCls) {
   var nm = petName || t('pet.default');
   var img = petSrc(petImg);
   var sz = sizeCls || 'pet-sm';
-  return '<span class="pet-wrap ' + sz + '" title="' + esc(nm) + '"><img src="' + esc(img) + '" alt="' + esc(nm) + '" loading="lazy"><i>' + esc(nm) + '</i></span>';
+  return '<span class="pet-wrap ' + sz + '" title="' + esc(nm) + '"><img src="' + esc(img) + '" alt="' + esc(nm) + '" loading="lazy" decoding="async"><i>' + esc(nm) + '</i></span>';
 }
 /* v8.81 单文件版没有 assets/pet 目录：皮肤图 404 时统一换成内置默认形象，
    不再出现破图图标，也不再给控制台刷 ERR_FILE_NOT_FOUND */
@@ -9788,7 +9838,8 @@ function hlEscaped(str, kw) {
 }
 function postCardHtml(p, counts, likes, commentedPosts, levels) {
   var cat = CATEGORIES[p.category] || { label: p.category, color: '#98A0AC' };
-  var excerpt = (p.content || '').replace(/\s+/g, ' ').slice(0, 80);
+  var _rawEx = (p.content || '').replace(/\s+/g, ' ');
+  var excerpt = _rawEx.length > 80 ? _rawEx.slice(0, 80) + '…' : _rawEx;
   var lk = likes[p.id] || { count: 0 };
   var replyCount = counts[p.id] || 0;
   var myPins = getMyPins();
@@ -9810,7 +9861,7 @@ function postCardHtml(p, counts, likes, commentedPosts, levels) {
     + '<a href="#/user?id=' + encodeURIComponent(p.user_id) + '" data-hb-lv="' + esc(p.user_id || '') + '" style="color:var(--ink-2)">' + esc(p.author_name) + lvHtml + '</a>'
     + '<span>' + fmtTime(p.last_reply_at || p.created_at) + '</span>'
     + (session ? '<button class="pin-btn" data-action="my-pin" data-post="' + p.id + '" title="' + (isMyPinned ? '取消个人置顶' : '个人置顶（仅自己可见）') + '" style="background:none;border:none;cursor:pointer;font-size:13px;padding:0 4px;color:' + (isMyPinned ? '#d9a03f' : 'var(--ink-3)') + '">' + (isMyPinned ? '🔖' : '📌') + '</button>' : '')
-    + '<span class="stat"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 6.17l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>' + lk.count + '</span>'
+    + '<span class="stat"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 6.17l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>' + lk.count + '</span>'
     + '</div></div></article>';
 }
 
@@ -9879,7 +9930,64 @@ function renderAnns() {
       _annIdx++;
     };
     render();
-    if (anns.length > 1) _annTimer = setInterval(render, 8000);
+    if (anns.length > 1) _annTimer = setInterval(function () { if (document.hidden) return; render(); }, 8000);
+    box.style.display = '';
+  }).catch(function () { box.style.display = 'none'; });
+}
+
+/* v9.80 每日话题横幅：按日期轮换种子话题；后台有进行中话题时优先展示 */
+var DAILY_TOPIC_SEED = [
+  { title: '今天发生了什么值得分享的事？', body: '说说今天遇到的一件事，开心的、离谱的都行。' },
+  { title: '推荐一部你最近看过的好作品', body: '剧、电影、书、游戏都可以，说说为什么推荐。' },
+  { title: '你最近学会的一个小技能', body: '不管大小，分享一下是怎么学会的。' },
+  { title: '聊聊你的一个爱好或收藏', body: '平时花时间最多的那件事是什么？' },
+  { title: '今天的心情，用一句话形容', body: '再补一句为什么会是这种心情。' },
+  { title: '推荐一家你喜欢的店或一个地方', body: '位置、特色、适合什么时候去。' },
+  { title: '你用过最实用的一件好物', body: '解决了什么问题，值不值得入手。' },
+  { title: '最近遇到的一个小难题，求建议', body: '把背景说清楚，大家一起帮你出主意。' },
+  { title: '一张照片背后的故事', body: '说说这张照片是什么时候、在哪拍的。' },
+  { title: '你心目中理想的周末是什么样', body: '不用考虑现实约束，尽情描述。' },
+  { title: '最近在追的剧 / 书 / 游戏', body: '追到哪了，评价一下目前的观感。' },
+  { title: '一件你一直想做但还没做的事', body: '是什么卡住了你？' },
+  { title: '给新认识的朋友介绍一下你自己', body: '昵称、性格、喜欢什么，随你写。' },
+  { title: '今天学到的一个冷知识', body: '把它讲明白，顺便说说在哪看到的。' }
+];
+function dayOfYearIndex() {
+  var d = new Date();
+  var start = new Date(d.getFullYear(), 0, 0);
+  return Math.floor((d.getTime() - start.getTime()) / 864e5);
+}
+function renderDailyTopic() {
+  var box = $('#daily-topic');
+  if (!box) return;
+  var seed = DAILY_TOPIC_SEED[dayOfYearIndex() % DAILY_TOPIC_SEED.length];
+  var draw = function (topic) {
+    var emoji = (topic && topic.emoji) || '💬';
+    var title = (topic && topic.name) || seed.title;
+    var desc = (topic && topic.desc) || seed.body;
+    box.innerHTML = '<div data-action="new-from-topic" data-topic-title="' + esc(title) + '" data-topic-body="' + esc(desc) + '" style="display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer">'
+      + '<span style="font-size:18px;flex-shrink:0">' + emoji + '</span>'
+      + '<div style="flex:1;min-width:0"><b style="font-size:12px;color:var(--ink-3)">💡 今日话题</b><div style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(title) + '</div></div>'
+      + '<button type="button" class="btn btn-primary btn-sm" style="flex-shrink:0">去发帖</button></div>';
+    box.style.display = '';
+  };
+  CloudStore.getTopics().then(function (ts) {
+    var active = (ts || []).filter(function (tp) { return tp && tp.name && !(tp.end_date && new Date(tp.end_date + 'T00:00:00') < new Date()); });
+    draw(active[0]);
+  }).catch(function () { draw(null); });
+}
+
+/* v9.80 首帖引导：零帖新用户在首页看到引导卡，一键进入发帖 */
+function renderFirstPostGuide() {
+  var box = $('#firstpost-guide');
+  if (!box) return;
+  if (!session) { box.style.display = 'none'; return; }
+  CloudStore.myPosts(session.id).then(function (posts) {
+    if (posts && posts.length) { box.style.display = 'none'; return; }
+    box.innerHTML = '<div style="display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px dashed var(--line);border-radius:12px;background:var(--accent-soft)">'
+      + '<div style="flex:1;min-width:0"><b style="font-size:13px">👋 欢迎来到云坛</b>'
+      + '<div style="font-size:12px;color:var(--ink-3);margin-top:2px">这里还没有你的帖子，发第一条，让大家认识你吧。</div></div>'
+      + '<button class="btn btn-primary btn-sm" data-action="new-first-post" style="flex-shrink:0">发第一条</button></div>';
     box.style.display = '';
   }).catch(function () { box.style.display = 'none'; });
 }
@@ -9939,6 +10047,8 @@ function renderHome() {
   renderChips();
   renderCtx();
   renderAnns();
+  renderDailyTopic();
+  renderFirstPostGuide();
   renderCircleBar();
   /* v6.2 签到：首页签到=管理员专属（管理员签到，后台私有不进公开榜）；普通用户签到在任务页转盘 */
   var sbtn0 = document.getElementById('signin-btn');
@@ -10597,7 +10707,7 @@ function renderPostBody(p, comments, likes, box, avatarMap, levels, focusCid) {
       } else {
         html += '<form class="reply-form" id="reply-form"><div id="reply-to-label" style="display:none;font-size:13px;color:var(--ink-2);margin-bottom:6px">回复 <span id="reply-to-name"></span>：<a href="#" data-action="cancel-reply" style="margin-left:6px;color:var(--accent)">取消</a></div>'
           + '<input type="hidden" id="reply-parent-id" value="">'
-          + '<textarea class="textarea" style="min-height:80px" maxlength="1000" placeholder="写下你的回帖…" required></textarea>'
+          + '<textarea class="textarea" id="comment-input" style="min-height:80px" maxlength="1000" placeholder="写下你的回帖…" required></textarea>'
           + '<div style="margin-top:10px;display:flex;justify-content:flex-end"><button class="btn btn-primary btn-sm" type="submit">发布回帖</button></div></form>';
       }
     } else {
@@ -10726,6 +10836,7 @@ function fireScheduled(item) {
   }).catch(function (err) { toast('⏰ 定时帖发布失败：' + (err.message || err)); });
 }
 function tickScheduled() {
+  if (document.hidden) return;
   var q = getScheduled(), fired = [];
   q.forEach(function (it) { if (it.at <= Date.now()) { fireScheduled(it); fired.push(it.id); } });
   if (fired.length) {
@@ -10811,6 +10922,12 @@ function renderNew() {
   if (titleInput) titleInput.value = '';
   var contentInput = $('#np-content');
   if (contentInput) contentInput.value = '';
+  /* v9.80 每日话题/首帖引导带入的预填：填完即清空，不残留到下一次发帖 */
+  if (hbNewPrefill) {
+    if (titleInput && hbNewPrefill.title) titleInput.value = hbNewPrefill.title;
+    if (contentInput && hbNewPrefill.body) contentInput.value = hbNewPrefill.body;
+    hbNewPrefill = null;
+  }
   /* v8.3 U07：进入发帖页先检查草稿 */
   setTimeout(renderDraftBanner, 0);
   var filesInput = $('#np-files');
@@ -11187,7 +11304,7 @@ function renderNotifications() {
         unreadCount = 0;
         lastNotifSeen = new Date().toISOString();
         try { localStorage.setItem('forum_notif_seen', lastNotifSeen); } catch (e2) {}
-        renderNav();
+        patchNavCounts();
       });
     });
   }).catch(function (e) {
@@ -11747,15 +11864,16 @@ function refreshCoins(force) {
   CloudStore.getMyCoins().then(function (n) {
     window._coins = n;
     if (session) session.coins = n;
-    renderNav();
+    patchNavCounts();
   }).catch(function () {});
 }
 function loadCoins(force) {
   if (session) refreshCoins(force);
 }
-function tasksHtml(tasks, spin) {
+function tasksHtml(tasks, spin, streak) {
   tasks = tasks || { progress: {}, claimed: {} };
   spin = spin || { done: false, prize: 0 };
+  streak = streak || 0;
   var html = '<div class="card pad">' + TASK_DEFS.map(function (d) {
     var prog = (tasks.progress && tasks.progress[d.k]) || 0;
     var claimed = tasks.claimed && tasks.claimed[d.k] === true;
@@ -11771,7 +11889,8 @@ function tasksHtml(tasks, spin) {
   }).join('') + '</div>';
   html += '<div class="card pad" style="margin-top:14px"><h3>🎡 ' + t('task.spin') + '</h3><p style="font-size:13px;color:var(--ink-3)">'
     + (spin.done ? t('task.spinDone', spin.prize) : t('task.spinHint'))
-    + '</p>' + (spin.done ? '' : '<button class="btn btn-primary" data-action="open-spin" style="margin-top:8px">' + t('task.spinGo') + '</button>') + '</div>';
+    + '</p><p style="font-size:12px;color:var(--ink-3);margin:6px 0 0">🔥 ' + t('sign.streak', streak) + '</p>'
+    + (spin.done ? '' : '<button class="btn btn-primary" data-action="open-spin" style="margin-top:8px">' + t('task.spinGo') + '</button>') + '</div>';
   return html;
 }
 function renderTasks() {
@@ -11784,10 +11903,11 @@ function renderTasks() {
   var _sk = 'spin|' + session.id + '|' + CloudStore.todayStamp();
   var ct = hbCachePeek(_tk, 86400000), cs = hbCachePeek(_sk, 86400000);
   if (ct) {
-    try { box.innerHTML = head + tasksHtml(ct, cs || { done: false, prize: 0 }); } catch (e1) {}
+    try { box.innerHTML = head + tasksHtml(ct, cs || { done: false, prize: 0 }, 0); } catch (e1) {}
   }
-  Promise.all([CloudStore.getDailyTasks(), CloudStore.getSpinStatus()]).then(function (res) {
-    box.innerHTML = head + tasksHtml(res[0] || {}, res[1] || {});
+  Promise.all([CloudStore.getDailyTasks(), CloudStore.getSpinStatus(), CloudStore.getUserSignin(session.id)]).then(function (res) {
+    var streak = (res[2] && res[2].streak) || 0;
+    box.innerHTML = head + tasksHtml(res[0] || {}, res[1] || {}, streak);
   }).catch(function () { if (!ct) box.innerHTML = '<div class="empty">' + t('loadFail') + '</div>'; });
 }
 function hotTagHtml(posts) {
@@ -12980,6 +13100,24 @@ document.addEventListener('click', function (e) {
   /* v8.3 U01：加载更多 */
   if (act === 'home-more') { e.preventDefault(); homeMore(); return; }
 
+  /* v9.80 每日话题：带话题跳入发帖页并预填 */
+  if (act === 'new-from-topic') {
+    e.preventDefault();
+    if (!requireLogin()) return;
+    hbNewPrefill = { title: el.getAttribute('data-topic-title') || '', body: el.getAttribute('data-topic-body') || '' };
+    location.hash = '#/new';
+    return;
+  }
+
+  /* v9.80 首帖引导：进入发帖页并给一个通用开头 */
+  if (act === 'new-first-post') {
+    e.preventDefault();
+    if (!requireLogin()) return;
+    hbNewPrefill = { title: '', body: '大家好，我是新来的，先打个招呼～\n' };
+    location.hash = '#/new';
+    return;
+  }
+
   /* v8.3 U07：恢复 / 丢弃草稿 */
   if (act === 'draft-restore') {
     e.preventDefault();
@@ -13074,7 +13212,7 @@ document.addEventListener('click', function (e) {
     if (el.disabled) return;
     el.disabled = true;
     CloudStore.toggleLike(pid, session.id)
-      .then(function (liked) { toast(liked ? '已点赞' : '已取消点赞'); if (liked) { CloudStore.bumpTask('like'); hbTaskAdd('like'); } try { CloudStore.invalidatePost(pid); } catch (e) {} renderPost(pid); })
+      .then(function (liked) { toast(liked ? '已点赞' : '已取消点赞'); if (liked) { CloudStore.bumpTask('like'); hbTaskAdd('like'); CloudStore.notifyLike(pid); } try { CloudStore.invalidatePost(pid); } catch (e) {} renderPost(pid); })
       .catch(function (err) { toast(err.message); el.disabled = false; })
       .finally(function() { el.disabled = false; });
     return;
@@ -14291,6 +14429,7 @@ document.addEventListener('submit', function (e) {
     if (isBanned('comment')) { toast(t('banned.comment')); return; }
     var pid = parseHash().params.get('id');
     var ta = f.querySelector('textarea');
+    if (!ta) return;
     var content = ta.value.trim();
     if (!content) { toast('回帖内容不能为空'); return; }
     var parentId = $('#reply-parent-id') ? $('#reply-parent-id').value : '';
@@ -14298,12 +14437,12 @@ document.addEventListener('submit', function (e) {
     var sc2 = checkSensitive(content);
     if (sc2.hit) { toast(t('sensitive.hit', sc2.display)); return; }
     var btn3 = f.querySelector('button');
-    btn3.disabled = true;
+    if (btn3) btn3.disabled = true;
     var data = { post_id: pid, user_id: session.id, author_name: session.username, content: content };
     if (parentId) data.parent_id = parentId;
     CloudStore.createComment(data)
       .then(function () { try { CloudStore.invalidatePost(pid); } catch (e) {} toast(t('xp.gainComment')); CloudStore.bumpTask('comment'); hbTaskAdd('reply'); CloudStore.addXp(5).then(function (r) { if (session && r) { session.xp = r.xp; session.level = Math.max(r.level || 0, xpLevel(r.xp || 0)); } }); grantAchievementsByStats(); CloudStore.notifyReply(pid, content); renderPost(pid); loadUnread(); })
-      .catch(function (err) { toast(err.message); btn3.disabled = false; });
+      .catch(function (err) { toast(err.message); if (btn3) btn3.disabled = false; });
   }
 
   /* 修改密码 */
@@ -14832,7 +14971,7 @@ function openAvatarCropModal(dataUrl, onDone) {
   mask.className = 'modal-mask show';
   mask.id = 'avatar-crop-modal';
   mask.innerHTML = '<div class="modal" style="max-width:360px"><h3 class="modal-title">✂️ ' + t('crop.title') + '</h3>'
-    + '<div class="crop-box" id="crop-box"><img id="crop-img" src="' + dataUrl + '" draggable="false" alt=""></div>'
+    + '<div class="crop-box" id="crop-box"><img id="crop-img" src="' + dataUrl + '" draggable="false" decoding="async" alt=""></div>'
     + '<div class="crop-row"><span style="font-size:13px">🔍</span><input type="range" id="crop-zoom" min="0.6" max="2.5" step="0.05" value="1"><span style="font-size:13px">🔎</span></div>'
     + '<p style="font-size:12px;color:var(--ink-2);margin:6px 0 0;text-align:center">' + t('crop.hint') + '</p>'
     + '<div style="text-align:center;margin-top:12px"><button class="btn btn-primary" id="crop-ok">' + t('crop.confirm') + '</button> <button class="btn btn-ghost" id="crop-cancel">' + t('crop.cancel') + '</button></div></div>';
@@ -15553,6 +15692,11 @@ setTimeout(tickScheduled, 3000);
     document.removeEventListener('click', onceTry);
   });
 
+  /* v9.80 邀请回流：链接里的 ref 先暂存本地，注册成功后交由后端绑定邀请关系 */
+  try {
+    var _refUid = parseHash().params.get('ref');
+    if (_refUid) localStorage.setItem('hb_ref_uid', _refUid);
+  } catch (eRef) {}
   CloudStore.restoreSession().then(function (s) {
     session = s;
     /* 冷启动深链回到原页面（requireLogin 记下的目标） */
@@ -15632,7 +15776,7 @@ function hbAddCoins(n) {
     return CloudStore.setCoins(cur + n);
   }).then(function (newv) {
     window._coins = newv; if (session) session.coins = newv;
-    renderNav();
+    patchNavCounts();
     return newv;
   });
 }
@@ -15642,7 +15786,7 @@ function hbSpendCoins(n) {
     return CloudStore.setCoins(cur - n);
   }).then(function (newv) {
     window._coins = newv; if (session) session.coins = newv;
-    renderNav();
+    patchNavCounts();
     return newv;
   });
 }
@@ -18844,7 +18988,7 @@ var TITLE_TIERS = [
     d._x = 24; d._y = _petY0;
     d.style.cssText = 'position:fixed;left:0;top:0;transform:translate3d(24px,' + _petY0 + 'px,0);will-change:transform;z-index:9990;cursor:grab;touch-action:none;user-select:none;transition:transform 4.5s cubic-bezier(.22,.9,.28,1);';
     d.innerHTML = '<div style="position:relative">'
-      + '<img class="dp-inner" src="' + petSrc(session.pet_img) + '" alt="pet" style="width:64px;height:64px;object-fit:contain;display:block;filter:drop-shadow(0 3px 5px rgba(0,0,0,.22))">'
+      + '<img class="dp-inner" src="' + petSrc(session.pet_img) + '" alt="pet" decoding="async" style="width:64px;height:64px;object-fit:contain;display:block;filter:drop-shadow(0 3px 5px rgba(0,0,0,.22))">'
       + '<div id="desk-pet-bubble" style="position:absolute;bottom:70px;left:0;background:#222;color:#fff;font-size:12px;padding:4px 9px;border-radius:9px;display:none;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.25);z-index:9991"></div>'
       + '<button id="desk-pet-x" title="收起桌宠" style="position:absolute;top:-8px;right:-8px;width:20px;height:20px;border-radius:50%;background:#888;color:#fff;border:none;font-size:11px;line-height:20px;cursor:pointer;opacity:.85">×</button>'
       + '</div>';
@@ -19915,10 +20059,26 @@ initDeskPet();
 
   /* ---------- 5) 邀请码 ---------- */
   function inviteModal() {
+    var me = S();
+    var refBlock = '';
+    if (me && me.id) {
+      var refLink = location.origin + location.pathname + '#/register?ref=' + encodeURIComponent(me.id);
+      refBlock = '<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">'
+        + '<div style="font-size:12px;color:var(--ink-3);margin-bottom:6px">👇 把专属链接发给朋友，好友注册后你可获邀请奖励</div>'
+        + '<div style="display:flex;gap:8px"><input class="input" id="hb86-ref-link" readonly style="flex:1;font-size:12px" value="' + esc(refLink) + '">'
+        + '<button class="btn btn-ghost btn-sm" id="hb86-ref-copy">复制</button></div></div>';
+    }
     var m = modal('🎟 邀请码', '<p style="font-size:13px;color:var(--ink-3);margin:0 0 10px">输入朋友给你的邀请码兑换奖励</p>'
       + '<input class="input" id="hb86-invite-code" placeholder="8 位邀请码" maxlength="16" style="width:100%;margin-bottom:10px">'
       + '<button class="btn btn-primary" id="hb86-invite-go" style="width:100%">兑换</button>'
-      + '<p id="hb86-invite-msg" style="font-size:12px;color:var(--ink-3);margin-top:10px;min-height:16px"></p>');
+      + '<p id="hb86-invite-msg" style="font-size:12px;color:var(--ink-3);margin-top:10px;min-height:16px"></p>' + refBlock);
+    var refCopy = m.querySelector('#hb86-ref-copy');
+    if (refCopy) refCopy.onclick = function () {
+      var link = m.querySelector('#hb86-ref-link').value;
+      var done = function () { toast(t('chat.copied')); };
+      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(link).then(done, function () { if (copyLinkText(link)) done(); }); }
+      else if (copyLinkText(link)) done();
+    };
     m.querySelector('#hb86-invite-go').onclick = function () {
       var code = (m.querySelector('#hb86-invite-code').value || '').trim().toUpperCase();
       var msg = m.querySelector('#hb86-invite-msg');
