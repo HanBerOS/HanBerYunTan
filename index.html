@@ -6781,7 +6781,7 @@ var CloudStore = {
       /* v9.33 ?plimit=N 只给测速用：首页列表一次拉多少条（默认 150）。
          这条 select=* 系查询是首屏最慢的一条（实测 2.8s，其它请求 1.1s 量级），
          先用开关量出「条数 → 耗时」的真实关系，再决定默认值。 */
-      var _pl = 40;   /* v9.33 A/B：150 条中位 2649ms，40 条中位 1547ms；当前库里只有 12 条，40 条足够 */
+      var _pl = 150;  /* v9.80 修复：A/B 曾压到 40，导致 40 条之后的老帖、圈子/话题帖全部拉不到；恢复全量上限 */
       try { var _plm = (location.search.match(/plimit=([0-9]{1,3})/) || [])[1]; if (_plm) _pl = parseInt(_plm, 10); } catch (ePl) {}
       return self._fetch(c.url + '/rest/v1/posts?select=id,title,content,category,author_name,user_id,created_at,last_reply_at,circle_id,topic_id,lottery_floor,lottery_prize,lottery_done,lottery_winner_id,lottery_winner_name,blocked_uids&order=last_reply_at.desc&limit=' + _pl, { headers: self._h() })
         .then(function (res) { return res.json(); });
@@ -10134,7 +10134,8 @@ function renderHome() {
        等级回来再补一次。 */
     _searchExtra = null;
     var _sigNow = homeSigOf(posts, counts, likes);
-    if (document.documentElement.dataset.hbSig !== _sigNow) {
+    var _fNow = homeFilterSig();
+    if (document.documentElement.dataset.hbSig !== _sigNow || document.documentElement.dataset.hbFilter !== _fNow) {
       renderHomeData(posts, counts, likes, commentedPosts, list, {});
     }
     try {
@@ -10168,6 +10169,11 @@ function homeSigOf(posts, counts, likes) {
   for (k in counts) { if (counts.hasOwnProperty(k)) c += (counts[k] || 0); }
   for (k in likes) { if (likes.hasOwnProperty(k) && likes[k]) l += (likes[k].count || 0); }
   return s + '#' + c + '#' + l;
+}
+/* v9.80 修复：筛选状态（分类/圈子/话题/搜索词）也要进重绘门控。
+   之前签名只比帖子数据，纯切分类/圈子/话题/搜索时数据没变，重绘被跳过，列表停在未筛选状态。 */
+function homeFilterSig() {
+  return [homeState.category, homeState.circle, homeState.topic, (homeState.keyword || '').trim()].join('|');
 }
 
 function patchHomeLevels(list, levels) {
@@ -10235,6 +10241,7 @@ function renderHomeData(posts, counts, likes, commentedPosts, list, levels) {
      网络回来时如果签名一致，就不用整片重排 —— 这是冷启动最后那一下闪烁的来源。 */
   try {
     document.documentElement.dataset.hbSig = homeSigOf(posts, counts, likes);
+    document.documentElement.dataset.hbFilter = homeFilterSig();
   } catch (eSig) {}
   list.innerHTML = extraHtml + (shown.length ? shown.map(function (p) { return postCardHtml(p, counts, likes, commentedPosts, levels); }).join('') : (extraHtml ? '' : '<div class="empty"><p class="empty-title">' + t('search.empty') + '</p></div>')) + footer;
   bindHomeAutoMore();
