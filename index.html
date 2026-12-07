@@ -5600,8 +5600,8 @@ function setLang(id) {
   var r = parseHash();
   var active = r.path;
   var validRoutes = ['home', 'post', 'new', 'login', 'profile', 'user', 'notifications', 'messages', 'chat', 'tasks', 'shop', 'rank', 'settings', 'admin', 'apps', 'feedback', 'featured', 'reading', 'activities', 'bank', 'quiz'];
-  if (active === 'circle') { homeState.circle = r.params.get('id') || ''; homeState.topic = ''; active = 'home'; }
-  if (active === 'topic') { homeState.topic = r.params.get('id') || ''; homeState.circle = ''; active = 'home'; }
+  if (active === 'circle') { homeState.circle = r.params.get('id') || ''; homeState.topic = ''; homeState.category = 'all'; active = 'home'; }
+  if (active === 'topic') { homeState.topic = r.params.get('id') || ''; homeState.circle = ''; homeState.category = 'all'; active = 'home'; }
   /* 修复：回到首页且无圈子/话题参数时清空筛选（话题/圈子条"全部"点击生效） */
   if (active === 'home' && !r.params.get('id')) { homeState.circle = ''; homeState.topic = ''; }
   if (validRoutes.indexOf(active) < 0) active = 'home';
@@ -8160,8 +8160,8 @@ function router() {
   } catch (e) {}
   var validRoutes = ['home', 'post', 'new', 'login', 'profile', 'user', 'notifications', 'messages', 'chat', 'tasks', 'shop', 'rank', 'settings', 'admin', 'apps', 'feedback', 'featured', 'reading', 'activities', 'bank', 'quiz'];
   /* v6.4.1 修复：点击话题/圈子筛选链接后，正确写入筛选状态再回首页渲染 */
-  if (active === 'circle') { homeState.circle = r.params.get('id') || ''; homeState.topic = ''; active = 'home'; }
-  if (active === 'topic') { homeState.topic = r.params.get('id') || ''; homeState.circle = ''; active = 'home'; }
+  if (active === 'circle') { homeState.circle = r.params.get('id') || ''; homeState.topic = ''; homeState.category = 'all'; active = 'home'; }
+  if (active === 'topic') { homeState.topic = r.params.get('id') || ''; homeState.circle = ''; homeState.category = 'all'; active = 'home'; }
   /* 修复：回到首页且无圈子/话题参数时清空筛选（话题/圈子条"全部"点击生效） */
   if (active === 'home' && !r.params.get('id')) { homeState.circle = ''; homeState.topic = ''; }
   if (validRoutes.indexOf(active) < 0) active = 'home';
@@ -14152,7 +14152,7 @@ document.addEventListener('click', function (e) {
 /* 分类chips */
 document.addEventListener('click', function (e) {
   var chip = e.target.closest('#cat-chips .chip');
-  if (chip) { homeState.category = chip.getAttribute('data-cat'); renderChips(); renderHome(); }
+  if (chip) { homeState.category = chip.getAttribute('data-cat'); homeState.circle = ''; homeState.topic = ''; renderChips(); renderHome(); }
   var npc = e.target.closest('#np-cats .chip');
   if (npc) {
     selectedCat = npc.getAttribute('data-npcat');
