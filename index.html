@@ -154,7 +154,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.80';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.81';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -4634,6 +4634,70 @@ body:not([data-glass])[data-theme].light-theme .app-card {
   body:not([data-glass]) .book-card:hover,
   body:not([data-glass]) .task-card:hover,
   body:not([data-glass]) .theme-item:hover { transform: none !important; }
+}
+</style>
+
+<style id="hb981-mobile">
+/* ===== v9.81 手机端体验加固（窄屏/触屏；桌面端不受影响） ===== */
+
+/* 1) 页面级横向溢出兜底：长内容/固定宽度元素不再把整页顶出横滚条。
+      用 overflow-x: clip（不新建滚动容器，不会把 sticky 吸顶顶坏），旧浏览器回退 hidden。 */
+html, body { max-width: 100%; }
+body { overflow-x: hidden; overflow-x: clip; }
+img, video, iframe, canvas, pre, code, table { max-width: 100%; }
+pre, code { overflow-wrap: break-word; }
+
+/* 2) 刘海 / 圆角屏：吸顶栏贴安全区顶部；窄屏容器左右与底部留安全区 */
+.topbar { padding-top: env(safe-area-inset-top, 0px); }
+@media (max-width: 780px) {
+  .container {
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* 3) ≤640 竖屏细则 */
+@media (max-width: 640px) {
+  /* 设置页：侧栏从固定 170px 纵列改为顶部横排导航，不再把内容挤成一条窄缝 */
+  .settings-layout { flex-direction: column; gap: 12px; }
+  .settings-sidebar { width: 100%; position: static; flex-direction: row; flex-wrap: wrap; gap: 8px; }
+  .settings-nav { width: auto; flex: 1 1 auto; white-space: nowrap; min-height: 40px; text-align: center; }
+
+  /* 帖子卡片：收紧左右内边距，窄屏内容区更宽 */
+  .post-item { padding: 16px 16px 16px 18px; }
+
+  /* 详情动作条：点赞 / 评论 / 分享等按钮允许换行，不再单行挤出卡片 */
+  .post-actions { flex-wrap: wrap; row-gap: 10px; }
+
+  /* 弹窗：收紧内边距与遮罩留白，高度留足安全区与移动端地址栏 */
+  .modal-mask { padding: 14px; }
+  .modal { padding: 18px; border-radius: 14px; max-height: calc(100dvh - 28px); }
+
+  /* 个人资料卡：收紧头像与间距，昵称字号下移一档 */
+  .profile-head { gap: 14px; padding: 18px; }
+  .profile-name { font-size: 19px; }
+
+  /* 首页工具条：分类 chips 占满一行；签到 + 搜索落第二行，搜索框不被压垮 */
+  .toolbar { gap: 10px; }
+  .toolbar .chips { flex: 1 1 100%; }
+  .searchbox { flex: 1 1 auto; min-width: 0; max-width: none; }
+  #signin-btn { flex-shrink: 0; }
+
+  /* 文件名 / 私信预览在窄屏允许收缩，不顶破卡片 */
+  .fp-name, .chat-msg-preview { max-width: 100%; }
+}
+
+/* 4) ≤400 极窄屏：浮层宽度不超过视口，草稿文案不强制 160px 最窄宽 */
+@media (max-width: 400px) {
+  .chat-action-menu, .search-hist, #lang-pop { max-width: calc(100vw - 24px); }
+  .draft-banner .draft-txt { min-width: 0; }
+}
+
+/* 5) 触屏可点控件：小号点赞 / 下载按钮补最小命中高度；删除钮放大到 32px */
+@media (pointer: coarse) {
+  .like-btn, .att-download { min-height: 38px; }
+  .fp-remove { width: 32px; height: 32px; }
 }
 </style>
 
