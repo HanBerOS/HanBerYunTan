@@ -154,7 +154,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.81';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.82';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -4698,6 +4698,79 @@ pre, code { overflow-wrap: break-word; }
 @media (pointer: coarse) {
   .like-btn, .att-download { min-height: 38px; }
   .fp-remove { width: 32px; height: 32px; }
+}
+</style>
+
+<style id="hb982-touch">
+/* ===== v9.82 触屏手感层（仅粗指针/手机生效，桌面端不受影响） ===== */
+
+/* 惯性滚动：内滚动容器与横向条带在手机上保留原生跟手惯性 */
+@media (pointer: coarse) {
+  .modal, .hb86-sheet, .chat-messages, .reader-body, #reader-view .reader-body,
+  #lang-pop, .chips, .topnav, #cat-chips, #ctx-chips, .sound-grid, .theme-grid,
+  .admin-table-wrap, .pet-chat-body { -webkit-overflow-scrolling: touch; }
+}
+
+/* 按压反馈：手机上「按下去要有回应」。
+   此前卡片/列表项只给了缩放，手指按上去偏空；这里补一层主题色按压底，
+   并把按压过渡压到 70ms，响应比默认 .16s 更跟手。 */
+@media (hover: none) and (pointer: coarse) {
+  /* 控件禁选/禁长按菜单；卡片与列表行保留正文可选（方便复制引用） */
+  .nav-link, .chip, .tag, .btn, .icon-btn, .theme-item, .settings-nav,
+  .like-btn, .back-btn, .pin-btn, .auth-tab, .to-top, .hb-share-fab {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .nav-link, .chip, .tag, .btn, .icon-btn, .theme-item, .settings-nav,
+  .post-item, .app-card, .notif-item, .chat-list-item, .comment-item,
+  .hb86-tile, .book-card, .task-card, .lp-item, .vote-opt, .hist-item,
+  .sound-row, .sound-item, .like-btn, .back-btn, .pin-btn, .auth-tab,
+  .file-drop, .to-top, .hb-share-fab, .hb86-grid > * {
+    transition: transform 70ms cubic-bezier(.2,.8,.3,1),
+                background-color 90ms ease, border-color 90ms ease, color 90ms ease;
+  }
+
+  /* 小面控件：内缩幅度保持明显 */
+  .chip:active, .tag:active, .nav-link:active, .icon-btn:active,
+  .back-btn:active, .pin-btn:active, .auth-tab:active {
+    transform: scale(.95);
+    background: var(--accent-soft) !important;
+  }
+  .btn:active, .like-btn:active {
+    transform: scale(.965);
+    background: var(--accent-soft) !important;
+  }
+  /* 中面磁贴/导航 */
+  .theme-item:active, .settings-nav:active, .hb86-tile:active, .book-card:active,
+  .task-card:active, .lp-item:active, .vote-opt:active, .hist-item:active,
+  .sound-row:active, .sound-item:active {
+    transform: scale(.97);
+    background: var(--accent-soft) !important;
+  }
+  /* 大面卡片：缩放比桌面档略明显一点，手机窄宽下也能看出来；不叠滤镜（避免回到光标卡问题） */
+  .post-item:active, .app-card:active {
+    transform: scale(.985);
+    background: var(--accent-soft) !important;
+  }
+  /* 通知/私信/评论行：轻压 + 浅底 */
+  .notif-item:active, .chat-list-item:active, .comment-item:active {
+    transform: scale(.985);
+    background: var(--accent-soft) !important;
+  }
+
+  /* 图标按钮补到 40px 命中区，避免指尖点偏 */
+  .icon-btn { min-width: 40px; min-height: 40px; }
+}
+
+/* 尊重系统「减少动态效果」：去掉按压位移，保留底色反馈 */
+@media (hover: none) and (pointer: coarse) and (prefers-reduced-motion: reduce) {
+  .chip:active, .tag:active, .nav-link:active, .icon-btn:active, .back-btn:active,
+  .pin-btn:active, .auth-tab:active, .btn:active, .like-btn:active, .theme-item:active,
+  .settings-nav:active, .hb86-tile:active, .book-card:active, .task-card:active,
+  .lp-item:active, .vote-opt:active, .hist-item:active, .sound-row:active,
+  .sound-item:active, .post-item:active, .app-card:active, .notif-item:active,
+  .chat-list-item:active, .comment-item:active { transform: none; }
 }
 </style>
 
