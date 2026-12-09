@@ -154,7 +154,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.83';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.84';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -5116,6 +5116,22 @@ pre, code { overflow-wrap: break-word; }
             <p style="font-size:12px;color:var(--ink-3);margin:0 0 14px" data-i18n="push.desc">帖子被回复、被点赞、收到私信时，即使没打开网页，浏览器也会弹出系统通知（需允许通知权限）</p>
             <div id="push-panel"><div class="loading-panel" style="padding:18px 0" aria-label="加载中"><div class="lp-logo" style="width:40px;height:40px"><span class="lp-ring"></span><span class="lp-ring r2"></span><span class="lp-dot" style="width:16px;height:16px;margin:-8px 0 0 -8px"></span></div><div class="lp-bar" style="width:80px"><i></i></div></div></div>
           </div>
+          <div class="card pad" style="margin-top:16px">
+            <h3 style="margin:0 0 6px;font-size:16px">通知分类</h3>
+            <p style="font-size:12px;color:var(--ink-3);margin:0 0 14px">选择想收到的消息类型；关闭后这类消息不再出现在通知列表。系统通知（举报 / 罚单 / 公告）不受免打扰影响。</p>
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px"><input type="checkbox" id="hb-pref-reply" style="width:18px;height:18px"> 回复我的帖子</label>
+              <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px"><input type="checkbox" id="hb-pref-like" style="width:18px;height:18px"> 点赞</label>
+              <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px"><input type="checkbox" id="hb-pref-follow" style="width:18px;height:18px"> 关注我</label>
+              <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px"><input type="checkbox" id="hb-pref-message" style="width:18px;height:18px"> 私信</label>
+              <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px"><input type="checkbox" id="hb-pref-system" style="width:18px;height:18px"> 系统通知（举报 / 罚单 / 公告）</label>
+              <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px"><input type="checkbox" id="hb-pref-quiet" style="width:18px;height:18px"> 夜间免打扰</label>
+              <div style="display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink-2)">
+                <span>免打扰时段</span>
+                <input type="time" id="hb-quiet-start" style="flex:1;max-width:150px"> <span>～</span> <input type="time" id="hb-quiet-end" style="flex:1;max-width:150px">
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="settings-panel" id="panel-export" style="display:none">
@@ -7767,6 +7783,14 @@ var CloudStore = {
     var c = this._cfg();
     return this._fetch(c.url + '/rest/v1/rpc/hb_notify_like', {
       method: 'POST', headers: this._h(), body: JSON.stringify({ p_post: postId })
+    }).then(this._check).then(function () { return true; }).catch(function () { return false; });
+  },
+  /* v9.84 邀请绑定：把当前新用户与邀请人 uid 绑定，后端校验并给邀请人发奖（失败不阻断登录） */
+  bindReferral: function (refUid) {
+    if (!session || !refUid) return Promise.resolve(false);
+    var c = this._cfg();
+    return this._fetch(c.url + '/rest/v1/rpc/hb_bind_referral', {
+      method: 'POST', headers: this._h(), body: JSON.stringify({ p_referral: String(refUid) })
     }).then(this._check).then(function () { return true; }).catch(function () { return false; });
   },
   lotteryDraw: function (postId) {
@@ -11392,7 +11416,7 @@ function notifListHtml(list, notifAvatars) {
     unban: { label: '解封', color: '#16A34A' },
     credit: { label: '信誉分', color: '#D9402E' }
   };
-  return list.map(function (n) {
+  return list.filter(function (n) { return hbNotifAllowed(n.type); }).map(function (n) {
     var tt = typeMap[n.type] || { label: n.type, color: '#999' };
     var isFollow = n.type === 'follow';
     var actorDisp = n.actor_name || (n.actor_id || '').slice(0, 6);
@@ -11889,6 +11913,50 @@ function hbSWOk() {
 function pushSupported() {
   return ('Notification' in window) && hbSWOk() && ('PushManager' in window);
 }
+/* v9.84 通知分类偏好 + 夜间免打扰（本地持久化，不依赖后端） */
+function hbNotifPrefDefaults() {
+  return { reply: true, like: true, follow: true, message: true, system: true, quiet: false, quietStart: '23:00', quietEnd: '08:00' };
+}
+function hbGetNotifPref() {
+  var d = hbNotifPrefDefaults();
+  try { var p = JSON.parse(localStorage.getItem('hb_notif_pref') || '{}'); if (p && typeof p === 'object') { for (var k in d) { if (p[k] === undefined) p[k] = d[k]; } return p; } return d; } catch (e) { return d; }
+}
+function hbSaveNotifPref(p) { try { localStorage.setItem('hb_notif_pref', JSON.stringify(p)); } catch (e) {} }
+function hbMinOf(t) { var m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; }
+function hbInQuietHours() {
+  var p = hbGetNotifPref();
+  if (!p.quiet) return false;
+  var s = hbMinOf(p.quietStart), e = hbMinOf(p.quietEnd);
+  if (s == null || e == null || s === e) return false;
+  var now = new Date().getHours() * 60 + new Date().getMinutes();
+  if (s < e) return now >= s && now < e;
+  return now >= s || now < e; /* 跨夜 */
+}
+function hbNotifAllowed(type) {
+  var p = hbGetNotifPref();
+  var sys = (type === 'report' || type === 'ban' || type === 'unban' || type === 'credit');
+  var map = { reply: p.reply, like: p.like, follow: p.follow, message: p.message, report: p.system, ban: p.system, unban: p.system, credit: p.system };
+  var ok = map[type];
+  if (ok === undefined) ok = true;
+  if (ok && !sys && hbInQuietHours()) ok = false; /* 免打扰只压非系统类 */
+  return ok;
+}
+function hbRenderNotifPref() {
+  var p = hbGetNotifPref();
+  var set = function (id, val) { var el = document.getElementById(id); if (el) el.checked = !!val; };
+  set('hb-pref-reply', p.reply); set('hb-pref-like', p.like); set('hb-pref-follow', p.follow);
+  set('hb-pref-message', p.message); set('hb-pref-system', p.system); set('hb-pref-quiet', p.quiet);
+  var ss = document.getElementById('hb-quiet-start'), se = document.getElementById('hb-quiet-end');
+  if (ss) ss.value = p.quietStart; if (se) se.value = p.quietEnd;
+}
+document.addEventListener('change', function (e) {
+  var t = e.target; if (!t || !t.id) return;
+  var p = hbGetNotifPref();
+  var map = { 'hb-pref-reply': 'reply', 'hb-pref-like': 'like', 'hb-pref-follow': 'follow', 'hb-pref-message': 'message', 'hb-pref-system': 'system', 'hb-pref-quiet': 'quiet' };
+  if (map[t.id]) { p[map[t.id]] = t.checked; hbSaveNotifPref(p); if (typeof renderNotifications === 'function') { try { renderNotifications(); } catch (err) {} } return; }
+  if (t.id === 'hb-quiet-start') { p.quietStart = t.value || p.quietStart; hbSaveNotifPref(p); return; }
+  if (t.id === 'hb-quiet-end') { p.quietEnd = t.value || p.quietEnd; hbSaveNotifPref(p); return; }
+});
 function renderPushPanel() {
   var box = $('#push-panel');
   if (!box) return;
@@ -12505,6 +12573,8 @@ function renderSettings() {
 
   /* 浏览器通知推送面板 */
   renderPushPanel();
+  /* 通知分类偏好 + 免打扰 */
+  hbRenderNotifPref();
 
   /* 桌宠面板（不依赖登录） */
   var petBox = $('#pet-panel');
@@ -14414,6 +14484,15 @@ document.addEventListener('submit', function (e) {
           if (rr && rr.add > 0 && session) { session.credit_score = Math.min(100, (session.credit_score || 100) + rr.add); }
         }).catch(function () {});
       }
+      /* v9.84 邀请绑定：带着本地 ref 注册/登录后，交后端绑定并给邀请人发奖；成功后清掉本地 ref */
+      try {
+        var _refUid = localStorage.getItem('hb_ref_uid');
+        if (_refUid) {
+          CloudStore.bindReferral(_refUid).then(function (ok) {
+            if (ok) { try { localStorage.removeItem('hb_ref_uid'); } catch (eR) {} }
+          });
+        }
+      } catch (eRefB) {}
       /* 加载封禁状态和设置 */
       Promise.all([CloudStore.getMyBans(), CloudStore.getSettings()]).then(function (res) {
         myBans = res[0] || [];
