@@ -154,7 +154,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.84';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.85';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -4789,6 +4789,133 @@ pre, code { overflow-wrap: break-word; }
 @media (max-width: 480px) {
   #np-sched-at, #np-lottery-prize, #np-poll-q { min-width: 0; }
   #np-lottery-floor { max-width: 110px; }
+}
+</style>
+
+<style id="hb985-xmas">
+/* ===== v9.85 圣诞季 · 季节栏目 / 圣诞树 / 限定挂饰 / 飘雪 ===== */
+.hbx-wrap{position:relative;overflow:hidden;border-radius:20px;margin:0 0 14px;padding:16px 16px 14px;
+  background:
+    radial-gradient(120% 90% at 88% -10%, rgba(217,64,46,.58), transparent 58%),
+    radial-gradient(110% 120% at -6% 108%, rgba(31,122,77,.72), transparent 62%),
+    linear-gradient(158deg,#0c2117,#0f2a1c 46%,#121a16 100%);
+  border:1px solid rgba(255,255,255,.13);
+  box-shadow:0 20px 44px -28px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.09);
+  color:#f7f4ec; isolation:isolate;}
+.hbx-wrap::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;opacity:.5;
+  background-image:
+    radial-gradient(1.5px 1.5px at 18px 26px, rgba(255,255,255,.9), transparent),
+    radial-gradient(1.2px 1.2px at 104px 78px, rgba(255,255,255,.6), transparent),
+    radial-gradient(1.7px 1.7px at 168px 34px, rgba(255,255,255,.55), transparent),
+    radial-gradient(1.2px 1.2px at 62px 132px, rgba(255,255,255,.6), transparent),
+    radial-gradient(1.4px 1.4px at 214px 122px, rgba(255,255,255,.45), transparent);
+  background-size:240px 180px;}
+.hbx-head{display:flex;align-items:flex-start;gap:10px;position:relative;z-index:1}
+.hbx-title{font-size:19px;font-weight:700;letter-spacing:.6px;line-height:1.25;
+  background:linear-gradient(94deg,#ffe6a7 0%,#ffd166 38%,#fffdf5 56%,#ffb9a6 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 1px 0 rgba(0,0,0,.4));}
+.hbx-sub{font-size:11px;color:rgba(247,244,236,.62);margin-top:3px;letter-spacing:.3px;line-height:1.5}
+.hbx-chip{margin-left:auto;flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;font-size:11px;
+  padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.10);
+  border:1px solid rgba(255,255,255,.16);white-space:nowrap;font-variant-numeric:tabular-nums}
+.hbx-main{display:flex;gap:14px;align-items:center;margin-top:12px;position:relative;z-index:1}
+.hbx-tree{position:relative;width:104px;height:136px;flex:0 0 auto;margin-left:2px}
+.hbx-tree::before{content:"";position:absolute;left:-12px;right:-12px;top:8px;bottom:-4px;pointer-events:none;
+  background:radial-gradient(52% 44% at 50% 64%, rgba(255,209,102,.20), transparent 72%)}
+.hbx-tree .tier{position:absolute;left:50%;transform:translateX(-50%);z-index:1;
+  clip-path:polygon(50% 0, 100% 100%, 0 100%);
+  box-shadow:inset 0 7px 9px -7px rgba(0,0,0,.55);
+  filter:drop-shadow(0 4px 9px rgba(0,0,0,.45))}
+.hbx-tree .tier::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(104deg, rgba(255,255,255,.30) 0%, rgba(255,255,255,.06) 34%, transparent 54%)}
+.hbx-tree .t1{width:58px;height:44px;top:20px;
+  background:linear-gradient(158deg,#6ee6a0 0%,#31b674 52%,#1a7c4b 100%)}
+.hbx-tree .t2{width:78px;height:50px;top:42px;
+  background:linear-gradient(158deg,#4ed48a 0%,#24975e 56%,#146039 100%)}
+.hbx-tree .t3{width:96px;height:56px;top:66px;
+  background:linear-gradient(158deg,#3cbd77 0%,#1a8350 58%,#0d5530 100%)}
+.hbx-tree .trunk{position:absolute;left:50%;transform:translateX(-50%);top:114px;width:16px;height:20px;z-index:0;
+  border-radius:0 0 4px 4px;background:linear-gradient(180deg,#8a5626,#4e2c0c);
+  box-shadow:0 8px 16px -6px rgba(0,0,0,.85)}
+.hbx-tree .star{position:absolute;left:50%;top:0;transform:translateX(-50%);font-size:17px;line-height:1;z-index:3;
+  filter:drop-shadow(0 0 7px rgba(255,209,102,.85))}
+.hbx-tree.lit .star{animation:hbxTwinkle 3.6s ease-in-out infinite}
+.hbx-orn{position:absolute;z-index:2;font-size:12px;line-height:1;transform:translate(-50%,-50%);
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+.hbx-body{flex:1;min-width:0}
+.hbx-line{font-size:12px;color:rgba(247,244,236,.8);line-height:1.65}
+.hbx-line b{color:#ffe9b0;font-weight:600}
+.hbx-bar{height:8px;border-radius:999px;background:rgba(255,255,255,.13);overflow:hidden;margin:8px 0 9px;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.35)}
+.hbx-bar i{display:block;height:100%;border-radius:999px;
+  background:linear-gradient(90deg,#2ba464,#8fd694 45%,#ffd166);transition:width .5s cubic-bezier(.22,.8,.2,1)}
+.hbx-cd{display:flex;gap:6px;margin-top:11px;position:relative;z-index:1}
+.hbx-cd span{flex:1;text-align:center;padding:7px 4px 6px;border-radius:10px;
+  background:rgba(0,0,0,.26);border:1px solid rgba(255,255,255,.09)}
+.hbx-cd b{display:block;font-size:15px;line-height:1.2;font-variant-numeric:tabular-nums;color:#ffe9b0}
+.hbx-cd small{font-size:9px;color:rgba(247,244,236,.5);letter-spacing:.6px}
+.hbx-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:11px;position:relative;z-index:1}
+.hbx-btn{appearance:none;-webkit-appearance:none;border:1px solid rgba(255,255,255,.18);
+  background:rgba(255,255,255,.08);color:#f7f4ec;font-size:12px;line-height:1.2;padding:9px 13px;
+  border-radius:11px;cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;transition:transform .14s ease,background .16s ease,border-color .16s ease}
+.hbx-btn:hover{background:rgba(255,255,255,.15);border-color:rgba(255,255,255,.3)}
+.hbx-btn:active{transform:scale(.96)}
+.hbx-btn.primary{background:linear-gradient(135deg,#d9402e,#ab2b1d);border-color:rgba(255,255,255,.22);
+  font-weight:600;box-shadow:0 12px 26px -16px rgba(217,64,46,.95)}
+.hbx-btn.gold{background:linear-gradient(135deg,#e8b64a,#c98b1c);border-color:rgba(255,255,255,.28);
+  color:#2a1c02;font-weight:700;box-shadow:0 12px 26px -16px rgba(232,182,74,.9)}
+.hbx-btn:disabled{opacity:1;cursor:not-allowed;transform:none;box-shadow:none;
+  background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.14);color:rgba(247,244,236,.5)}
+.hbx-shop{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:4px}
+.hbx-item{position:relative;border:1px solid var(--line);border-radius:13px;padding:10px 6px 9px;
+  text-align:center;background:var(--card);cursor:pointer;transition:transform .14s ease,border-color .16s ease}
+.hbx-item:active{transform:scale(.97)}
+.hbx-item .ic{font-size:24px;line-height:1.15;filter:drop-shadow(0 2px 3px rgba(0,0,0,.18))}
+.hbx-item .nm{font-size:11px;margin-top:5px;color:var(--ink);font-weight:600}
+.hbx-item .pr{font-size:10.5px;margin-top:2px;color:var(--ink-3)}
+.hbx-item.owned{border-color:rgba(42,163,100,.55);background:rgba(42,163,100,.08)}
+.hbx-item.worn::after{content:"已挂上";position:absolute;top:5px;right:5px;font-size:9px;
+  padding:1px 5px;border-radius:6px;background:rgba(42,163,100,.9);color:#fff}
+.hbx-plans{display:grid;gap:8px;margin-top:2px}
+.hbx-plan{border:1px solid var(--line);border-radius:13px;padding:11px 12px;background:var(--card);text-align:left}
+.hbx-plan.on{border-color:rgba(217,64,46,.6);box-shadow:0 0 0 2px rgba(217,64,46,.12)}
+.hbx-plan .ph{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--ink)}
+.hbx-plan .tag{font-size:10.5px;color:var(--ink-3);font-weight:400;margin-left:auto}
+.hbx-plan .pd{font-size:11.5px;color:var(--ink-2);line-height:1.6;margin-top:5px}
+.hbx-plan .pm{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.hbx-plan .pm em{font-style:normal;font-size:10px;padding:2px 7px;border-radius:999px;
+  background:var(--accent-soft);color:var(--accent);border:1px solid rgba(217,64,46,.18)}
+/* 弹窗打开时收起源上桌宠：它 z-index 9990，会浮在弹窗之上挡字 */
+body.hb-modal-open #desk-pet{opacity:0;pointer-events:none}
+#desk-pet{transition:opacity .18s ease}
+#hbx-snow{position:fixed;left:0;right:0;top:-100vh;height:300vh;pointer-events:none;z-index:3;opacity:.62;
+  background-image:
+    radial-gradient(2px 2px at 22px 34px, rgba(133,168,214,.85), transparent),
+    radial-gradient(1.6px 1.6px at 140px 96px, rgba(150,182,224,.8), transparent),
+    radial-gradient(2.3px 2.3px at 78px 168px, rgba(120,158,208,.78), transparent),
+    radial-gradient(1.5px 1.5px at 196px 212px, rgba(158,188,228,.7), transparent),
+    radial-gradient(1.8px 1.8px at 250px 60px, rgba(118,155,205,.62), transparent),
+    radial-gradient(2.1px 2.1px at 40px 210px, rgba(140,175,220,.7), transparent),
+    radial-gradient(1.4px 1.4px at 112px 250px, rgba(126,162,212,.62), transparent),
+    radial-gradient(1.9px 1.9px at 220px 150px, rgba(152,184,226,.55), transparent);
+  background-size:280px 260px;animation:hbxFall 24s linear infinite;will-change:transform}
+@keyframes hbxFall{from{transform:translate3d(0,0,0)}to{transform:translate3d(-30px,260px,0)}}
+@keyframes hbxTwinkle{0%,100%{opacity:1;transform:translateX(-50%) scale(1)}50%{opacity:.62;transform:translateX(-50%) scale(.92)}}
+@media (prefers-reduced-motion: reduce){
+  #hbx-snow{animation:none}
+  .hbx-tree.lit .star{animation:none}
+}
+@media (max-width: 380px){
+  .hbx-wrap{padding:14px 13px 12px}
+  .hbx-tree{width:92px;height:124px}
+  .hbx-tree .t1{border-left-width:23px;border-right-width:23px;border-bottom:36px solid #1d7a4c;top:22px}
+  .hbx-tree .t2{border-left-width:30px;border-right-width:30px;border-bottom:42px solid #249058;top:42px}
+  .hbx-tree .t3{border-left-width:37px;border-right-width:37px;border-bottom:44px solid #2ba464;top:64px}
+  .hbx-tree .trunk{top:106px}
+  .hbx-btn{padding:9px 11px;font-size:11.5px}
+  .hbx-shop{grid-template-columns:repeat(2,1fr)}
 }
 </style>
 
@@ -16321,6 +16448,9 @@ function renderActivities() {
   var html = '<div style="max-width:640px;margin:0 auto;padding:0 12px 30px">'
     + '<h2 class="section-title" style="margin:16px 0">🎁 活动中心</h2>';
 
+  /* --- v9.85 圣诞季（季节栏目 / 限定挂饰） --- */
+  if (typeof hbxHtml === 'function') html += hbxHtml();
+
   /* --- 新用户签到 --- */
   if (isNew) {
     var sd = hbSignData('new');
@@ -16637,6 +16767,7 @@ function hbTaskAdd(id) {
     toast('🎌 累计任务达成：「' + gained[gi].name + '」→ ' + hbRewardName(gained[gi].reward));
   }
   if ((exp > 0 || gained.length > 0) && typeof renderActivities === 'function') renderActivities();
+  if (typeof hbxOnAction === 'function') hbxOnAction(id);
 }
 /* 记录今日登录：每日登录、每周登录天数、累计登录 各计一次（同日去重） */
 function hbEnsureLogin() {
@@ -21842,6 +21973,382 @@ document.addEventListener('click', function (e) {
   window.addEventListener('hashchange', run, false);
   setTimeout(run, 1200);
   setTimeout(run, 3200);
+})();
+</script>
+<script>
+/* ============================================================
+ * v9.85 圣诞季 · 季节栏目 / 限定挂饰 / 多方案引擎
+ * 说明：五套方案共用同一套引擎，切换方案只改参数（目标天数、
+ *       点灯奖励、雪花倍率、商店折扣、限时加成、终极大奖），
+ *       因此选哪套都是真生效，不是换文案。
+ * ============================================================ */
+var HBX_START = new Date(2026, 11, 11, 0, 0, 0);   /* 2026-12-11 00:00 开灯 */
+var HBX_END   = new Date(2026, 11, 27, 0, 0, 0);   /* 2026-12-27 00:00 收尾 */
+
+var HBX_PLANS = {
+  A: { id: 'A', name: '雪夜点灯', emoji: '🕯️', tag: '低门槛 · 最稳日活',
+       target: 12, light: { coins: 12, snow: 6, xp: 10 }, mult: 1, shopOff: 0,
+       bonus: null, bonusMult: 1, final: { coins: 300, snow: 30, orn: 'crown' },
+       desc: '每天点一次灯，12 天点亮整棵圣诞树。门槛最低，人人都能完成，主要作用是把人每天拉回来一次。' },
+  B: { id: 'B', name: '集雪换礼', emoji: '❄️', tag: '雪花经济 · 攒雪换限定',
+       target: 12, light: { coins: 6, snow: 12, xp: 8 }, mult: 1.5, shopOff: 0.15,
+       bonus: null, bonusMult: 1, final: { coins: 200, snow: 40, orn: 'crown' },
+       desc: '点灯金币少给、雪花多给，发帖回帖点赞的雪花产出 ×1.5，挂饰商店再打 85 折。适合把「互动」直接换成看得见的装饰。' },
+  C: { id: 'C', name: '圣诞树养成', emoji: '🎄', tag: '长线养成 · 16 天满树',
+       target: 16, light: { coins: 8, snow: 8, xp: 18 }, mult: 1.2, shopOff: 0.1,
+       bonus: null, bonusMult: 1, final: { coins: 500, snow: 60, orn: 'crown' },
+       desc: '目标拉到 16 天，经验给得最多，终极大奖最厚（500 金币 + 60 雪花）。适合想练「连续打卡」习惯的一档。' },
+  D: { id: 'D', name: '平安夜狂欢', emoji: '🔔', tag: '限时爆发 · 24/25 三倍',
+       target: 10, light: { coins: 8, snow: 5, xp: 10 }, mult: 1, shopOff: 0,
+       bonus: ['12-24', '12-25'], bonusMult: 3, final: { coins: 400, snow: 20, orn: 'crown' },
+       desc: '平时正常，12 月 24、25 两天所有雪花产出 ×3。把流量压在平安夜和圣诞当天，适合配合群里喊人上线。' },
+  E: { id: 'E', name: '圈层共点', emoji: '🤝', tag: '社群共点 · 折扣最狠',
+       target: 12, light: { coins: 10, snow: 8, xp: 12 }, mult: 1.3, shopOff: 0.2,
+       bonus: null, bonusMult: 1, final: { coins: 350, snow: 35, orn: 'crown' },
+       desc: '雪花倍率 1.3、商店 8 折，最便宜的一档。适合先在圈子里喊一圈，让大家都把树挂满。' }
+};
+
+/* 挂饰：买入即挂上，可点一下取下/再挂上。cost 为雪花价（受方案折扣影响） */
+var HBX_ORNS = [
+  { id: 'ribbon', emoji: '🎀', name: '红丝带', cost: 8,  at: [44, 56] },
+  { id: 'bell',   emoji: '🔔', name: '金铃铛', cost: 12, at: [60, 64] },
+  { id: 'candy',  emoji: '🍬', name: '拐杖糖', cost: 10, at: [36, 86] },
+  { id: 'candle', emoji: '🕯️', name: '冷杉烛', cost: 14, at: [52, 84] },
+  { id: 'ice',    emoji: '❄️', name: '冰晶',   cost: 16, at: [68, 90] },
+  { id: 'gift',   emoji: '🎁', name: '礼盒',   cost: 18, at: [34, 110] },
+  { id: 'topper', emoji: '⭐', name: '树顶星', cost: 20, at: [52, 4] },
+  { id: 'crown',  emoji: '👑', name: '圣诞王冠', cost: 40, at: [70, 110] }
+];
+
+function hbxPlanId() { var id = hbGet('xmas_plan', 'A'); return HBX_PLANS[id] ? id : 'A'; }
+function hbxPlan() { return HBX_PLANS[hbxPlanId()]; }
+function hbxPhase() {
+  var t = Date.now();
+  if (t < HBX_START.getTime()) return 'before';
+  if (t >= HBX_END.getTime()) return 'after';
+  return 'on';
+}
+function hbxMd(d) { return ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function hbxBonusMult() {
+  var p = hbxPlan();
+  if (!p || !p.bonus) return 1;
+  return p.bonus.indexOf(hbxMd(new Date())) >= 0 ? (p.bonusMult || 2) : 1;
+}
+function hbxState() {
+  var s = hbGet('xmas_' + hbUid(), null);
+  if (!s || typeof s !== 'object') s = {};
+  if (!s.light || typeof s.light !== 'object') s.light = {};
+  if (!s.act || typeof s.act !== 'object') s.act = {};
+  if (typeof s.snow !== 'number' || !isFinite(s.snow)) s.snow = 0;
+  if (!Array.isArray(s.owned)) s.owned = [];
+  if (!Array.isArray(s.worn)) s.worn = [];
+  s.final = !!s.final;
+  return s;
+}
+function hbxSave(s) { hbSet('xmas_' + hbUid(), s); }
+function hbxDays(s) { return Object.keys(s.light).length; }
+function hbxLevel(s) { return Math.min(hbxDays(s), hbxPlan().target); }
+function hbxOrn(id) { for (var i = 0; i < HBX_ORNS.length; i++) if (HBX_ORNS[i].id === id) return HBX_ORNS[i]; return null; }
+function hbxCost(o) { var p = hbxPlan(); return Math.max(1, Math.round(o.cost * (1 - (p.shopOff || 0)))); }
+
+/* ---------- 圣诞树渲染 ---------- */
+function hbxTreeHtml(s) {
+  var hasCrown = s.owned.indexOf('crown') >= 0;
+  var hasTop = s.owned.indexOf('topper') >= 0;
+  var lit = hbxDays(s) > 0;
+  var h = '<div class="hbx-tree' + (lit ? ' lit' : '') + '">'
+    + '<div class="tier t1"></div><div class="tier t2"></div><div class="tier t3"></div><div class="trunk"></div>';
+  h += '<span class="star"' + (hasCrown || hasTop ? '' : ' style="opacity:.4;filter:none"') + '>'
+    + (hasCrown ? '👑' : '⭐') + '</span>';
+  for (var i = 0; i < HBX_ORNS.length; i++) {
+    var o = HBX_ORNS[i];
+    if (o.id === 'topper' || o.id === 'crown') continue;   /* 树顶统一由 star 位表现 */
+    if (s.worn.indexOf(o.id) < 0) continue;
+    h += '<span class="hbx-orn" style="left:' + o.at[0] + 'px;top:' + o.at[1] + 'px">' + o.emoji + '</span>';
+  }
+  return h + '</div>';
+}
+
+/* ---------- 活动中心卡片 ---------- */
+function hbxHtml() {
+  var p = hbxPlan(), s = hbxState(), ph = hbxPhase();
+  var lv = hbxLevel(s), pct = Math.min(100, Math.round(lv / p.target * 100));
+  var dk = hbDayKey();
+  var litToday = !!s.light[dk];
+  var bm = hbxBonusMult();
+  var canFinal = lv >= p.target && !s.final;
+
+  var sub = '「' + p.name + '」' + p.tag;
+  if (ph === 'before') sub = '「' + p.name + '」即将开启 · ' + (HBX_START.getMonth() + 1) + ' 月 ' + HBX_START.getDate() + ' 日 00:00 点灯';
+  if (ph === 'after') sub = '「' + p.name + '」已结束 · 你的圣诞树留在这里';
+  if (bm > 1 && ph === 'on') sub += ' · 今日雪花 ×' + bm;
+
+  var h = '<div class="hbx-wrap" id="hbx-card">'
+    + '<div class="hbx-head"><div><div class="hbx-title">🎄 圣诞季 · 点亮我的树</div>'
+    + '<div class="hbx-sub">' + sub + '</div></div>'
+    + '<div class="hbx-chip">❄️ <b>' + s.snow + '</b> 雪花</div></div>';
+
+  h += '<div class="hbx-main">' + hbxTreeHtml(s)
+    + '<div class="hbx-body">'
+    + '<div class="hbx-line">已点亮 <b>' + lv + '</b> / ' + p.target + ' 天' + (s.final ? ' · 大奖已领' : '')
+    + (litToday ? ' · 今天已点灯' : '') + '</div>'
+    + '<div class="hbx-bar"><i style="width:' + pct + '%"></i></div>'
+    + '<div class="hbx-line">点灯 +' + Math.round(p.light.coins * bm) + ' 金币 / +' + Math.round(p.light.snow * bm)
+    + ' 雪花 / +' + p.light.xp + ' 经验<br>发帖 +' + Math.round(10 * p.mult * bm) + '❄️ · 回帖 +'
+    + Math.round(5 * p.mult * bm) + '❄️ · 点赞 +' + Math.round(2 * p.mult * bm) + '❄️（每天各一次）</div>'
+    + '</div></div>';
+
+  /* 倒计时 */
+  h += '<div class="hbx-cd">'
+    + '<span><b data-hbx-cd="d">--</b><small>天</small></span>'
+    + '<span><b data-hbx-cd="h">--</b><small>时</small></span>'
+    + '<span><b data-hbx-cd="m">--</b><small>分</small></span>'
+    + '<span><b data-hbx-cd="s">--</b><small>秒</small></span></div>';
+
+  /* 按钮 */
+  h += '<div class="hbx-btns">';
+  if (ph === 'on') {
+    h += '<button class="hbx-btn primary" data-hbx-act="light"' + (litToday ? ' disabled' : '') + '>'
+      + (litToday ? '今天已点灯' : '🕯️ 点亮圣诞树') + '</button>';
+    if (canFinal) h += '<button class="hbx-btn gold" data-hbx-act="final">🎁 领取圣诞大礼</button>';
+  } else if (ph === 'before') {
+    h += '<button class="hbx-btn primary" disabled>即将开启</button>';
+  } else {
+    h += '<button class="hbx-btn" disabled>活动已结束（12/27）</button>';
+  }
+  h += '<button class="hbx-btn" data-hbx-act="shop">🎀 挂饰商店</button>'
+    + '<button class="hbx-btn" data-hbx-act="snow">' + (hbGet('xmas_snow_' + hbUid(), false) ? '❄️ 关闭飘雪' : '❄️ 开启飘雪') + '</button>';
+  if (typeof isAdminUser === 'function' && isAdminUser()) {
+    h += '<button class="hbx-btn" data-hbx-act="plans">🗂 方案库（' + p.id + '）</button>';
+  }
+  h += '</div></div>';
+  return h;
+}
+
+/* ---------- 交互 ---------- */
+function hbxRefresh() {
+  try { if (location.hash.indexOf('activities') >= 0 && typeof renderActivities === 'function') renderActivities(); } catch (e) {}
+  hbxTick();
+}
+function hbxTick() {
+  var box = document.getElementById('hbx-card');
+  if (!box) return;
+  var req = box.querySelector('[data-hbx-cd="d"]');
+  if (!req) return;
+  var ph = hbxPhase();
+  var target = ph === 'before' ? HBX_START.getTime() : HBX_END.getTime();
+  var left = target - Date.now();
+  if (left < 0) left = 0;
+  var sec = Math.floor(left / 1000);
+  var d = Math.floor(sec / 86400), hh = Math.floor(sec % 86400 / 3600),
+      mm = Math.floor(sec % 3600 / 60), ss = sec % 60;
+  function put(k, v) { var el = box.querySelector('[data-hbx-cd="' + k + '"]'); if (el) el.textContent = v; }
+  put('d', d); put('h', ('0' + hh).slice(-2)); put('m', ('0' + mm).slice(-2)); put('s', ('0' + ss).slice(-2));
+}
+
+function hbxLight() {
+  var p = hbxPlan(), s = hbxState();
+  if (hbxPhase() !== 'on') { toast('活动还没开始或已经结束'); return; }
+  var dk = hbDayKey();
+  if (s.light[dk]) { toast('今天已经点过灯，明天再来 🕯️'); return; }
+  s.light[dk] = 1;
+  var bm = hbxBonusMult();
+  var c = Math.round(p.light.coins * bm), sn = Math.round(p.light.snow * bm), xp = p.light.xp;
+  s.snow += sn;
+  hbxSave(s);
+  try { hbAddCoins(c); } catch (e) {}
+  try { hbAddExp(xp); } catch (e) {}
+  toast('🕯️ 点亮 +' + c + ' 金币 +' + sn + ' 雪花 +' + xp + ' 经验');
+  hbxRefresh();
+}
+
+function hbxClaimFinal() {
+  var p = hbxPlan(), s = hbxState();
+  if (hbxPhase() === 'after') { toast('活动已结束'); return; }
+  if (hbxLevel(s) < p.target) { toast('还差 ' + (p.target - hbxLevel(s)) + ' 天点亮'); return; }
+  if (s.final) { toast('圣诞大礼已经领过了'); return; }
+  s.final = true;
+  s.snow += p.final.snow;
+  if (p.final.orn && s.owned.indexOf(p.final.orn) < 0) {
+    s.owned.push(p.final.orn);
+    s.worn.push(p.final.orn);
+  }
+  hbxSave(s);
+  try { hbAddCoins(p.final.coins); } catch (e) {}
+  toast('🎁 圣诞大礼：+' + p.final.coins + ' 金币 +' + p.final.snow + ' 雪花 +限定挂饰');
+  hbxRefresh();
+}
+
+function hbxBuy(oid) {
+  var o = hbxOrn(oid); if (!o) return;
+  if (hbxPhase() !== 'on') { toast('活动不在进行中'); return; }
+  var s = hbxState();
+  if (s.owned.indexOf(oid) >= 0) { toast('已经拥有，点它就是挂上/取下'); return; }
+  var cost = hbxCost(o);
+  if (s.snow < cost) { toast('雪花不够，还差 ' + (cost - s.snow) + ' ❄️'); return; }
+  s.snow -= cost;
+  s.owned.push(oid);
+  if (s.worn.indexOf(oid) < 0) s.worn.push(oid);
+  hbxSave(s);
+  toast('🎀 已挂上「' + o.name + '」');
+  hbxRefresh(); hbxOpenShop();
+}
+
+function hbxToggleWear(oid) {
+  var s = hbxState();
+  var i = s.worn.indexOf(oid);
+  if (i >= 0) s.worn.splice(i, 1); else if (s.owned.indexOf(oid) >= 0) s.worn.push(oid);
+  hbxSave(s);
+  hbxRefresh(); hbxOpenShop();
+}
+
+function hbxCloseMask(id) { var m = document.getElementById(id); if (m) m.remove(); }
+
+function hbxOpenShop() {
+  hbxCloseMask('hbx-shop-mask');
+  var p = hbxPlan(), s = hbxState();
+  var cells = HBX_ORNS.map(function (o) {
+    var owned = s.owned.indexOf(o.id) >= 0;
+    var worn = s.worn.indexOf(o.id) >= 0;
+    var cost = hbxCost(o);
+    return '<div class="hbx-item' + (owned ? ' owned' : '') + (worn && o.id !== 'topper' && o.id !== 'crown' ? ' worn' : '')
+      + '" data-hbx-buy="' + o.id + '">'
+      + '<div class="ic">' + o.emoji + '</div>'
+      + '<div class="nm">' + o.name + '</div>'
+      + '<div class="pr">' + (owned ? (worn ? '已挂上' : '已拥有') : '❄️ ' + cost) + '</div></div>';
+  }).join('');
+  var mask = document.createElement('div');
+  mask.className = 'modal-mask show';
+  mask.id = 'hbx-shop-mask';
+  mask.innerHTML = '<div class="modal" style="max-width:460px">'
+    + '<h3 class="modal-title">🎀 圣诞挂饰</h3>'
+    + '<p style="font-size:12px;color:var(--ink-3);margin:2px 0 10px">'
+    + '雪花余额 <b>❄️ ' + s.snow + '</b> · 当前「' + p.name + '」'
+    + (p.shopOff ? ' · 已享 ' + Math.round(p.shopOff * 100) + '% 折扣' : '') + '</p>'
+    + '<div class="hbx-shop">' + cells + '</div>'
+    + '<p style="font-size:11px;color:var(--ink-3);margin-top:10px;line-height:1.6">'
+    + '雪花来自点灯和每天的首次发帖 / 回帖 / 点赞 / 签到。买下即挂到树上，再点一次可取下。</p>'
+    + '<div style="text-align:center;margin-top:12px"><button class="btn btn-ghost" data-hbx-close="hbx-shop-mask">关闭</button></div>'
+    + '</div>';
+  document.body.appendChild(mask);
+  mask.addEventListener('click', function (e) {
+    if (e.target === mask) return;
+    var buy = e.target.closest('[data-hbx-buy]');
+    if (buy) { hbxBuy(buy.getAttribute('data-hbx-buy')); return; }
+  });
+}
+
+function hbxOpenPlans() {
+  hbxCloseMask('hbx-plans-mask');
+  var cur = hbxPlanId();
+  var admin = (typeof isAdminUser === 'function' && isAdminUser());
+  var list = Object.keys(HBX_PLANS).map(function (k) {
+    var p = HBX_PLANS[k], on = k === cur;
+    return '<div class="hbx-plan' + (on ? ' on' : '') + '">'
+      + '<div class="ph"><span style="margin-right:7px">' + p.emoji + '</span>' + k + ' · ' + p.name
+      + '<span class="tag">' + (on ? '当前方案' : p.tag) + '</span></div>'
+      + '<div class="pd">' + p.desc + '</div>'
+      + '<div class="pm"><em>目标 ' + p.target + ' 天</em>'
+      + '<em>点灯 ' + p.light.coins + ' 金币 · ' + p.light.snow + ' 雪花 · ' + p.light.xp + ' 经验</em>'
+      + '<em>雪花产出 ×' + p.mult + '</em>'
+      + '<em>商店 ' + (p.shopOff ? Math.round(p.shopOff * 100) + '% 折扣' : '原价') + '</em>'
+      + (p.bonus ? '<em>限时 ×' + p.bonusMult + '（' + p.bonus.join(' / ') + '）</em>' : '')
+      + '<em>大奖 ' + p.final.coins + ' 金币 + ' + p.final.snow + ' 雪花</em></div>'
+      + (admin && !on ? '<div style="margin-top:9px"><button class="btn btn-primary btn-sm" data-hbx-setplan="' + k + '">设为当前方案</button></div>' : '')
+      + '</div>';
+  }).join('');
+  var mask = document.createElement('div');
+  mask.className = 'modal-mask show';
+  mask.id = 'hbx-plans-mask';
+  mask.innerHTML = '<div class="modal" style="max-width:560px;max-height:82vh;overflow:auto">'
+    + '<h3 class="modal-title">🗂 圣诞活动方案库</h3>'
+    + '<p style="font-size:12px;color:var(--ink-3);margin:2px 0 10px">'
+    + '五套方案共用同一套引擎，切换后立即对全站生效（含奖励数值）。'
+    + (admin ? '' : '仅管理员可切换。') + '</p>'
+    + '<div class="hbx-plans">' + list + '</div>'
+    + '<div style="text-align:center;margin-top:12px"><button class="btn btn-ghost" data-hbx-close="hbx-plans-mask">关闭</button></div>'
+    + '</div>';
+  document.body.appendChild(mask);
+  mask.addEventListener('click', function (e) {
+    if (e.target === mask) return;
+    var set = e.target.closest('[data-hbx-setplan]');
+    if (set) {
+      var k = set.getAttribute('data-hbx-setplan');
+      if (!HBX_PLANS[k]) return;
+      if (!(typeof isAdminUser === 'function' && isAdminUser())) { toast('仅管理员可切换方案'); return; }
+      hbSet('xmas_plan', k);
+      toast('🎄 已切到方案 ' + k + '「' + HBX_PLANS[k].name + '」');
+      hbxOpenPlans(); hbxRefresh();
+    }
+  });
+}
+
+/* ---------- 飘雪 ---------- */
+function hbxApplySnow() {
+  var want = hbGet('xmas_snow_' + hbUid(), false);
+  var el = document.getElementById('hbx-snow');
+  if (want && hbxPhase() === 'on') {
+    if (!el) { el = document.createElement('div'); el.id = 'hbx-snow'; document.body.appendChild(el); }
+  } else if (el) { el.remove(); }
+}
+function hbxToggleSnow() {
+  var on = hbGet('xmas_snow_' + hbUid(), false);
+  hbSet('xmas_snow_' + hbUid(), !on);
+  hbxApplySnow();
+  hbxRefresh();
+  toast(!on ? '❄️ 飘雪已开启' : '飘雪已关闭');
+}
+
+/* ---------- 行为计入雪花（由 hbTaskAdd 触发） ---------- */
+function hbxOnAction(id) {
+  try {
+    if (hbxPhase() !== 'on') return;
+    var cfg = {
+      post:  { snow: 10, label: '发帖' },
+      reply: { snow: 5,  label: '回帖' },
+      like:  { snow: 2,  label: '点赞' },
+      sign:  { snow: 4,  label: '签到' },
+      chest: { snow: 3,  label: '开箱' }
+    }[id];
+    if (!cfg) return;
+    var s = hbxState(), dk = hbDayKey();
+    if (s.act[id] === dk) return;          /* 同类行为每天只计一次 */
+    s.act[id] = dk;
+    var gain = Math.round(cfg.snow * hbxPlan().mult * hbxBonusMult());
+    s.snow += gain;
+    hbxSave(s);
+    toast('❄️ 圣诞季·' + cfg.label + ' +' + gain + ' 雪花');
+    hbxRefresh();
+  } catch (e) {}
+}
+
+/* ---------- 事件委托 ---------- */
+document.addEventListener('click', function (e) {
+  var close = e.target.closest('[data-hbx-close]');
+  if (close) { hbxCloseMask(close.getAttribute('data-hbx-close')); return; }
+  var el = e.target.closest('[data-hbx-act]');
+  if (!el) return;
+  var act = el.getAttribute('data-hbx-act');
+  if (act === 'light') hbxLight();
+  else if (act === 'final') hbxClaimFinal();
+  else if (act === 'shop') hbxOpenShop();
+  else if (act === 'plans') hbxOpenPlans();
+  else if (act === 'snow') hbxToggleSnow();
+});
+
+/* ---------- 启动：倒计时 + 飘雪 + 首屏补渲染 ---------- */
+(function () {
+  if (!window.__hbxTimer) window.__hbxTimer = setInterval(hbxTick, 1000);
+  function boot() {
+    hbxApplySnow();
+    hbxTick();
+    if (location.hash.indexOf('activities') >= 0 && typeof renderActivities === 'function') {
+      try { renderActivities(); } catch (e) {}
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+  setTimeout(boot, 1500);
 })();
 </script>
 </body>
