@@ -154,7 +154,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.85';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.86';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -4916,6 +4916,84 @@ body.hb-modal-open #desk-pet{opacity:0;pointer-events:none}
   .hbx-tree .trunk{top:106px}
   .hbx-btn{padding:9px 11px;font-size:11.5px}
   .hbx-shop{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+
+<style id="hb986-clean">
+/* ===== v9.86 默认界面大改：层级 / 节奏 / 分组（仅默认浅色主题，不影响深色与文化主题） ===== */
+body:not([data-theme]) {
+  --line: #ECE7DB;
+  --surface: #FFFFFF;
+  --surface-2: #FAF7F1;
+}
+
+/* 容器节奏：统一 20px 侧距，上下留出呼吸 */
+body:not([data-theme]) .container { padding: 24px 20px 80px; }
+
+/* —— 顶栏：常规导航统一 ghost，只把主色留给注册/发帖 —— */
+body:not([data-theme]) .topbar-inner { gap: 12px; height: 60px; }
+body:not([data-theme]) .nav-link {
+  min-height: 36px; padding: 0 12px; border-radius: 10px;
+  font-size: 13.5px; color: var(--ink-2);
+}
+body:not([data-theme]) .nav-link:hover { background: rgba(128,128,128,.12); color: var(--ink); }
+body:not([data-theme]) .hb86-more { background: transparent; border: 0; }
+body:not([data-theme]) .hb86-more:hover { background: rgba(128,128,128,.12); }
+body:not([data-theme]) .topbar-lang {
+  background: transparent; border-width: 1px; border-style: solid; border-color: transparent; color: var(--ink-2);
+  padding: 0 10px; min-height: 36px;
+}
+body:not([data-theme]) .topbar-lang:hover { background: rgba(128,128,128,.12); border-color: transparent; color: var(--ink); }
+body:not([data-theme]) .btn-primary { min-height: 36px; border-radius: 10px; }
+
+/* —— 筛选区分组：分类一行横向滚动，搜索独占一行 —— */
+body:not([data-theme]) .toolbar {
+  flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 18px;
+}
+body:not([data-theme]) .toolbar .chips { flex-wrap: nowrap !important; }
+body:not([data-theme]) .searchbox { max-width: 100%; flex: none; }
+body:not([data-theme]) .searchbox input {
+  height: 42px; padding: 0 14px 0 38px; font-size: 14px; border-radius: 14px;
+  background: var(--surface); border-color: var(--line);
+}
+body:not([data-theme]) .chips .chip {
+  background: var(--surface); border-color: var(--line);
+  font-size: 13px; padding: 8px 14px;
+}
+body:not([data-theme]) .chip.active { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+
+/* 圈子 / 话题分组行：标签与胶囊同基线 */
+body:not([data-theme]) #ctx-chips { display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+body:not([data-theme]) #ctx-chips .chip { padding: 7px 12px; font-size: 12.5px; }
+
+/* —— 帖子卡片：统一圆角 / 留白 / 阴影，弱化左侧色条 —— */
+body:not([data-theme]) .post-list { gap: 16px; }
+body:not([data-theme]) .post-item {
+  padding: 18px 20px 16px; border-radius: 16px;
+  border-color: var(--line);
+  box-shadow: 0 1px 2px rgba(36,40,47,.04), 0 10px 28px -16px rgba(36,40,47,.18);
+}
+body:not([data-theme]) .post-ribbon { width: 3px; opacity: .55; }
+body:not([data-theme]) .post-title { font-size: 16.5px; line-height: 1.45; margin-bottom: 5px; }
+body:not([data-theme]) .post-excerpt { font-size: 14px; line-height: 1.6; margin: 0 0 10px; }
+body:not([data-theme]) .post-meta { gap: 10px; font-size: 12px; }
+body:not([data-theme]) .tag { padding: 3px 10px; border-radius: 999px; font-size: 11.5px; }
+
+/* —— 顶部功能卡（公告 / 今日话题 / 首帖引导）与帖子卡对齐：同圆角、同留白 —— */
+body:not([data-theme]) #ann-banner > div,
+body:not([data-theme]) #daily-topic > div,
+body:not([data-theme]) #firstpost-guide > div {
+  padding: 14px 16px !important;
+  border-radius: 16px !important;
+  border-color: var(--line) !important;
+  gap: 12px !important;
+}
+
+/* —— 窄屏：侧距收紧，卡片不顶边 —— */
+@media (max-width: 480px) {
+  body:not([data-theme]) .container { padding: 18px 14px 72px; }
+  body:not([data-theme]) .post-item { padding: 16px 16px 14px; }
+  body:not([data-theme]) .toolbar { gap: 10px; }
 }
 </style>
 
