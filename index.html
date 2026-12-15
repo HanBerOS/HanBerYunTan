@@ -41,7 +41,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
   var displayed = 0;    /* 平滑后的展示进度 */
   var target = 0;       /* 真实进度目标 */
   var loaded = false;   /* window.load 是否已触发 */
-  var entered = false;  /* 是否已进入论坛 */
+  var entered = false;  /* 是否已进入论坛（=已决定收掉启动页） */
   var topDone = false;  /* 顶部细条是否已收尾 */
   var lastRender = 0, lastShown = -1;
   var splash = null, fill = null, pct = null, topbar = null, topFill = null;
@@ -58,19 +58,19 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
     if (loaded) return 100;
     var rs = document.readyState;
     var base = rs === 'complete' ? 85 : (rs === 'interactive' ? 45 : 10);
-    var extra = 17; /* 资源计数精修（最多 +35），取不到就按一半走 */
+    var extra = 17;
     try {
       var els = document.querySelectorAll('img, script, link[rel~="stylesheet"], audio, video, source, iframe');
       var done = performance.getEntriesByType('resource').length;
       if (els.length) extra = Math.min(35, done / els.length * 35);
     } catch (e) {}
-    var creep = Math.min(15, (Date.now() - startTime) / 800); /* 时间蠕变：慢网也保持前进 */
+    var creep = Math.min(15, (Date.now() - startTime) / 800);
     return Math.min(96, base + extra + creep);
   }
 
   function render(force) {
     var now = Date.now();
-    if (!force && now - lastRender < 50) return; /* 限频到 ~20fps，顺滑跟手又省性能 */
+    if (!force && now - lastRender < 50) return;
     lastRender = now;
     grab();
     var shown = Math.round(displayed * 10) / 10;
@@ -83,7 +83,6 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 
   function tick() {
     target = calcTarget();
-    /* 加载中缓动逼近；load 后全速冲 100%，进场零拖沓 */
     displayed += (target - displayed) * (loaded ? 0.35 : 0.15) + (loaded ? 0.2 : 0.06);
     if (displayed > 100) displayed = 100;
     if (entered && !topDone && displayed >= 99.4) {
@@ -94,32 +93,64 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
       }
     }
     render(false);
-    /* v9.81 流畅度：进度满额且进场收尾后停止 rAF，避免后台无限帧空转与每帧 querySelectorAll */
     if (loaded && displayed >= 100 && topDone) return;
     requestAnimationFrame(tick);
   }
 
-  function fadeSplash() {
+  /* v9.88 BUG 修复：慢网/慢解析时，启动页外壳可能晚于"淡出时刻"才被解析出来。
+     旧逻辑只在淡出那一瞬间查一次 DOM，查不到就再也不淡出 —— 启动页永久盖住全站，登录点不进去。
+     现在淡出改成幂等杀灭（可随时重复调用），并用 MutationObserver + 定时看门狗兜住晚到的启动页。 */
+  function killSplash() {
     grab();
+    if (!splash) return false;
+    if (splash.__faded) return true;
+    splash.__faded = true;
+    splash.classList.add('splash-hide');
+    splash.style.opacity = '0';
+    splash.style.pointerEvents = 'none';
+    setTimeout(function () {
+      if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
+      splash = null;
+    }, 380);
+    return true;
+  }
+
+  var watcher = null;
+  function watchLateSplash() {
+    if (watcher) return;
+    try {
+      watcher = new MutationObserver(function () {
+        if (killSplash() && watcher) { watcher.disconnect(); watcher = null; }
+      });
+      watcher.observe(document.documentElement, { childList: true, subtree: true });
+    } catch (e) {}
+    /* 看门狗：入场后每 250ms 试一次，最多约 24s，覆盖 HTML 分块到达的极端慢网 */
+    var tries = 0;
+    var guard = setInterval(function () {
+      tries++;
+      if (killSplash() || tries > 96) {
+        clearInterval(guard);
+        if (watcher) { watcher.disconnect(); watcher = null; }
+      }
+    }, 250);
+  }
+
+  function fadeSplash() {
+    if (entered && splash && splash.__faded) return;
     entered = true;
-    if (splash && !splash.__faded) {
-      splash.__faded = true;
-      splash.classList.add('splash-hide');
-      setTimeout(function () { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 380);
-    }
+    killSplash();
     if (!IS_IOS && !loaded) {
-      /* 安卓式：进场后顶部细条接着显示剩余进度 */
       if (topbar) topbar.classList.add('on');
     } else if (topbar) {
       topbar.classList.add('done');
       setTimeout(function () { if (topbar.parentNode) topbar.parentNode.removeChild(topbar); }, 600);
     }
-    setTimeout(function () { loaded = true; }, 15000); /* 进场后最多再等 15s，条必收尾 */
+    setTimeout(function () { loaded = true; }, 15000);
+    watchLateSplash();
   }
 
   function finishBarThenEnter() {
-    /* 苹果式：进度条先真实走到 100% 再进场（冲线加速，约 0.3s） */
-    if (loaded) return;
+    if (loaded) { if (!entered) fadeSplash(); return; }
     loaded = true;
     var t0 = Date.now();
     (function wait() {
@@ -132,21 +163,31 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 
   window.addEventListener('load', function () {
     if (IS_IOS) finishBarThenEnter();
-    else loaded = true; /* 安卓/桌面：load 后让顶部细条收尾 */
+    else loaded = true;
   });
 
-  if (IS_IOS) {
-    setTimeout(finishBarThenEnter, 30000); /* 兜底：极端网络下 30s 必进场 */
-  } else {
-    /* 先进去：最短展示 0.5s 且 DOM 就绪后立刻进场，最多等 2.5s */
-    var minShow = new Promise(function (r) { setTimeout(r, 500); });
-    var domReady = new Promise(function (r) {
-      if (document.readyState !== 'loading') r();
-      else document.addEventListener('DOMContentLoaded', r);
-    });
-    var maxWait = new Promise(function (r) { setTimeout(r, 2500); });
-    Promise.race([Promise.all([minShow, domReady]), maxWait]).then(fadeSplash);
+  /* 绝对兜底：DOM 就绪 350ms 后进场；无论如何 8s 必进场 */
+  function bootEnter() {
+    if (entered) return;
+    fadeSplash();
   }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () { setTimeout(bootEnter, 350); });
+  } else {
+    setTimeout(bootEnter, 350);
+  }
+  setTimeout(bootEnter, 8000);
+
+  if (IS_IOS) {
+    setTimeout(finishBarThenEnter, 30000);
+  }
+
+  /* 一开头就挂观察器：启动页一旦被解析出来而此刻已进场，立即杀灭 */
+  try {
+    var early = new MutationObserver(function () { if (entered) killSplash(); });
+    early.observe(document.documentElement, { childList: true, subtree: true });
+    setTimeout(function () { early.disconnect(); }, 60000);
+  } catch (e) {}
 
   render(true);
   requestAnimationFrame(tick);
@@ -154,7 +195,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.87';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.88';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
