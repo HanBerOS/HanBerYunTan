@@ -64,7 +64,8 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
       var done = performance.getEntriesByType('resource').length;
       if (els.length) extra = Math.min(35, done / els.length * 35);
     } catch (e) {}
-    var creep = Math.min(15, (Date.now() - startTime) / 800);
+    /* v9.89：慢网下单文件要走 15~25s，进度条不能卡在 30% 像死机；时间蠕变拉长到 ~65% */
+    var creep = Math.min(58, (Date.now() - startTime) / 330);
     return Math.min(96, base + extra + creep);
   }
 
@@ -166,17 +167,32 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
     else loaded = true;
   });
 
-  /* 绝对兜底：DOM 就绪 350ms 后进场；无论如何 8s 必进场 */
+  /* v9.89：进场时机改成"看得到内容才撤启动页"。
+     国内访问 GitHub Pages 单文件常要 15~25s，旧逻辑按固定时间撤页会露白屏；
+     现在一直停在进度页上（有进度条、不空转），等主应用真的画出首页再淡出。
+     兜底：无论主脚本是否报错，最迟 20s 无条件进场，绝不把启动页留成永久屏障。 */
+  function appReady() {
+    try {
+      if (document.querySelectorAll('#post-list .post-item').length > 0) return true;
+      var home = document.getElementById('route-home');
+      if (home && getComputedStyle(home).display !== 'none') return true;
+      var nav = document.querySelector('.topbar nav a, #nav a');
+      if (nav && nav.textContent) return true;
+    } catch (e) {}
+    return false;
+  }
   function bootEnter() {
     if (entered) return;
     fadeSplash();
   }
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { setTimeout(bootEnter, 350); });
-  } else {
-    setTimeout(bootEnter, 350);
-  }
-  setTimeout(bootEnter, 8000);
+  var bootT0 = Date.now();
+  var bootPoll = setInterval(function () {
+    if (appReady() || Date.now() - bootT0 > 20000) {
+      clearInterval(bootPoll);
+      setTimeout(bootEnter, 120); /* 让首帧先画出来，过渡不闪 */
+    }
+  }, 200);
+  setTimeout(function () { if (!entered) bootEnter(); }, 20000);
 
   if (IS_IOS) {
     setTimeout(finishBarThenEnter, 30000);
@@ -195,7 +211,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.88';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.89';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
