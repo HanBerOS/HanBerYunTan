@@ -211,7 +211,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.92';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.93';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -5629,6 +5629,60 @@ body[data-glass] .att-file img { border-color: rgba(255,255,255,.18) !important;
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .post-item { transition: transform .16s var(--hb-ease, ease), box-shadow .2s ease, border-color .2s ease; }
   .post-item:hover { transform: translateY(-2px); }
+}
+
+/* ===== v9.93：弹窗全部改成「独立界面」=====
+   液态玻璃主题下，半透明遮罩 + 玻璃弹窗会把弹窗文字和背后首页的文字叠在一起（用户反馈）。
+   这里把每一种弹窗（.modal-mask 内的 .modal / .hb86-sheet）都变成不透明的整屏页面：
+   遮罩铺满、不模糊、不缩放、无圆角，背后内容被彻底盖住，弹窗自己内部滚动。 */
+html body .modal-mask,
+html body[data-glass] .modal-mask,
+html body[data-theme] .modal-mask {
+  padding: 0 !important;
+  background: var(--hb-mpg-bg, var(--bg, var(--surface, #fff))) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  align-items: stretch !important;
+  justify-content: stretch !important;
+  transition: none !important;
+  animation: none !important;
+  overflow: hidden !important;
+}
+html body .modal-mask .modal,
+html body[data-glass] .modal-mask .modal,
+html body[data-theme] .modal-mask .modal {
+  width: 100% !important; max-width: none !important;
+  height: 100% !important; max-height: none !important; min-height: 100% !important;
+  margin: 0 !important;
+  border: 0 !important; border-radius: 0 !important;
+  background: var(--hb-mpg-bg, var(--bg, var(--surface, #fff))) !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  box-shadow: none !important;
+  transform: none !important;
+  animation: none !important;
+  padding: calc(env(safe-area-inset-top, 0px) + 20px) 18px calc(env(safe-area-inset-bottom, 0px) + 32px) !important;
+  overscroll-behavior: contain;
+}
+html body .modal-mask .hb86-sheet {
+  width: 100% !important; max-width: none !important;
+  height: 100% !important; max-height: none !important; min-height: 100% !important;
+  margin: 0 !important; border-radius: 0 !important;
+  box-shadow: none !important; animation: none !important;
+  background: var(--hb-mpg-bg, var(--bg, var(--surface, #fff))) !important;
+  padding: calc(env(safe-area-inset-top, 0px) + 20px) 18px calc(env(safe-area-inset-bottom, 0px) + 32px) !important;
+  overflow-y: auto;
+}
+/* 页头吸附：长内容滚下去也能点关闭 / 返回 */
+html body .modal-mask .hb86-head {
+  position: sticky; top: calc(-1 * (env(safe-area-inset-top, 0px) + 20px));
+  z-index: 6; margin: -6px 0 14px; padding: 8px 0;
+  background: var(--hb-mpg-bg, var(--bg, var(--surface, #fff)));
+  border-bottom: 1px solid var(--line, rgba(0,0,0,.10));
+}
+/* 独立界面的内容宽度：手机满宽，桌面收到一栏，读起来像页面而不是被拉长的对话框 */
+@media (min-width: 900px) {
+  html body .modal-mask .modal,
+  html body .modal-mask .hb86-sheet { max-width: 880px !important; margin: 0 auto !important; }
 }
 
 </style>
@@ -22720,6 +22774,105 @@ document.addEventListener('click', function (e) {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
   setTimeout(boot, 1500);
+})();
+</script>
+<script>
+/* ===== v9.93 弹窗=独立界面：返回键 / 手势 / Esc 都当作「退回上一页」 ===== */
+(function () {
+  if (window.__hb93ModalPage) return;
+  window.__hb93ModalPage = 1;
+  var pushed = 0;
+
+  function masks() { return [].slice.call(document.querySelectorAll('.modal-mask.show')); }
+  function topMask() { var m = masks(); return m.length ? m[m.length - 1] : null; }
+  function closeMask(m) {
+    if (!m) return;
+    try { m.classList.remove('show'); } catch (e) {}
+    try { m.remove(); } catch (e) {}
+  }
+  function syncPush() {
+    var any = !!(topMask());
+    if (any && !pushed) {
+      pushed = 1;
+      syncPageBg();
+      try { history.pushState({ hbModal: 1 }, ''); } catch (e) {}
+    } else if (!any && pushed) {
+      pushed = 0;
+      /* 用户点「关闭」关掉的：把我们压的那条历史也退掉，返回键不会停在“空弹窗页” */
+      try { if (history.state && history.state.hbModal) history.back(); } catch (e) {}
+    }
+  }
+  /* 弹窗页的底色要跟当前主题「真正画在屏幕上」的底色一致：
+     --bg 在夜景/玻璃/照片类主题下并不等于 body 的实际底色，直接取 body 计算后的 background-color */
+  function hbRGB(s) {
+    var m = /rgba?\(([^)]+)\)/.exec(s || '');
+    if (!m) return null;
+    var p = m[1].split(',').map(function (x) { return parseFloat(x); });
+    return { r: p[0] || 0, g: p[1] || 0, b: p[2] || 0, a: p.length > 3 ? p[3] : 1 };
+  }
+  function hbLum(c) {
+    function f(v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  }
+  function syncPageBg() {
+    try {
+      var cs = getComputedStyle(document.body);
+      var c = cs.backgroundColor;
+      var rgb = hbRGB(c);
+      if (!rgb || rgb.a < 0.6) {
+        /* 纯图片壁纸：退到主题的 --bg */
+        var v = cs.getPropertyValue('--bg').trim();
+        rgb = hbRGB(v);
+      }
+      if (!rgb) return;
+      /* 文字色以 --ink 为准：底色若和文字色太接近（照片/玻璃主题常见），换成同向的实底 */
+      var ink = hbRGB(cs.getPropertyValue('--ink'));
+      if (ink) {
+        var l1 = hbLum(rgb), l2 = hbLum(ink);
+        var ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        if (ratio < 3) rgb = l2 > 0.5 ? { r: 11, g: 15, b: 20, a: 1 } : { r: 255, g: 255, b: 255, a: 1 };
+      }
+      document.documentElement.style.setProperty('--hb-mpg-bg',
+        'rgb(' + Math.round(rgb.r) + ',' + Math.round(rgb.g) + ',' + Math.round(rgb.b) + ')');
+    } catch (e) {}
+  }
+  /* 只盯 body 直接子节点的增删（所有弹窗都挂在 body 上） */
+  function boot() {
+    syncPageBg();
+    try {
+      new MutationObserver(syncPageBg).observe(document.body, {
+        attributes: true, attributeFilter: ['data-theme', 'data-glass', 'class', 'style']
+      });
+      new MutationObserver(syncPageBg).observe(document.documentElement, {
+        attributes: true, attributeFilter: ['data-theme', 'data-glass', 'class', 'style']
+      });
+    } catch (e) {}
+    syncPush();
+    try {
+      new MutationObserver(syncPush).observe(document.body, { childList: true });
+    } catch (e) {}
+    try {
+      new MutationObserver(function () { /* 有的弹窗是改 class 显示，不新增节点 */ syncPush(); })
+        .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    } catch (e) {}
+  }
+  window.addEventListener('popstate', function () {
+    if (!pushed) return;
+    var m = topMask();
+    if (!m) { pushed = 0; return; }
+    pushed = 0;
+    closeMask(m);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    var m = topMask();
+    if (!m) return;
+    e.preventDefault();
+    closeMask(m);
+    try { if (history.state && history.state.hbModal) history.back(); } catch (e2) {}
+  }, true);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
 })();
 </script>
 </body>
