@@ -211,7 +211,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.99';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.100';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -1332,6 +1332,13 @@ body[data-theme="maximal"].dark-theme .select { background:rgba(22,15,36,.6) !im
       <p class="auth-note" id="auth-note"></p>
       <p style="text-align:center;margin-top:12px;font-size:13px"><a href="#" data-action="forget-pass" style="color:var(--ink-3)">🔑 <span data-i18n="forget.title">找回密码</span></a></p>
     </div>
+    <div style="text-align:center;margin-top:16px">
+      <button type="button" class="hb-srv-bar" id="hb-srv-bar" title="切换服务器">
+        <span class="hb-srv-dot"></span>
+        <span id="hb-srv-bar-txt">服务器 · HanBer · ALPHA</span>
+        <span class="hb-srv-caret">›</span>
+      </button>
+    </div>
   </section>
 
   <!-- 个人主页 -->
@@ -1540,6 +1547,13 @@ body[data-theme="maximal"].dark-theme .select { background:rgba(22,15,36,.6) !im
     <div id="admin-panel"></div>
   </section>
   <!-- v9.96 一次性邀请码管理 -->
+  <section class="route" id="route-servers">
+    <h2 class="section-title" style="text-align:center">选择服务器</h2>
+    <p class="section-sub" style="text-align:center">两套账号、两套数据。进错了看不到自己的帖子，切回来就还在。</p>
+    <div id="servers-panel" style="max-width:420px;margin:0 auto"></div>
+    <p style="text-align:center;margin-top:20px"><a href="#/login" style="font-size:13px;color:var(--ink-3)">← 返回登录</a></p>
+  </section>
+
   <section class="route" id="route-codes">
     <h2 class="section-title">🎫 邀请码管理</h2>
     <p class="section-sub">只想让本校同学进来：一人一码，用掉即失效，但留下使用记录。</p>
@@ -6278,7 +6292,7 @@ function setLang(id) {
   /* 按当前路由重渲染，保证私聊/帖子/个人页/管理后台/通知页等全部跟随语言切换 */
   var r = parseHash();
   var active = r.path;
-  var validRoutes = ['home', 'post', 'new', 'login', 'profile', 'user', 'notifications', 'messages', 'chat', 'tasks', 'shop', 'rank', 'settings', 'admin', 'codes', 'apps', 'feedback', 'featured', 'reading', 'activities', 'bank', 'quiz'];
+  var validRoutes = ['home', 'post', 'new', 'login', 'profile', 'user', 'notifications', 'messages', 'chat', 'tasks', 'shop', 'rank', 'settings', 'admin', 'codes', 'servers', 'apps', 'feedback', 'featured', 'reading', 'activities', 'bank', 'quiz'];
   if (active === 'circle') { homeState.circle = r.params.get('id') || ''; homeState.topic = ''; homeState.category = 'all'; active = 'home'; }
   if (active === 'topic') { homeState.topic = r.params.get('id') || ''; homeState.circle = ''; homeState.category = 'all'; active = 'home'; }
   /* 修复：回到首页且无圈子/话题参数时清空筛选（话题/圈子条"全部"点击生效） */
@@ -6307,6 +6321,7 @@ function setLang(id) {
   if (active === 'settings') renderSettings();
   if (active === 'admin') renderAdmin();
   if (active === 'codes' && typeof renderInviteCodes === 'function') renderInviteCodes();
+  if (active === 'servers' && typeof renderServerPicker === 'function') renderServerPicker();
   if (active === 'apps') renderApps();
   if (active === 'featured') renderFeatured();
   if (active === 'reading') renderReading();
@@ -8735,8 +8750,10 @@ var CloudStore = {
  * 这样不用去改几百条零散的 URL。
  * ============================================================ */
 var HB_SERVERS = [
-  { id: 'main',   name: 'HanBer 云坛', short: '总坛',     icon: '🌐', desc: '主站 · 全站话题' },
+  { id: 'main',   name: 'HanBer 云坛', short: '总坛',     icon: '🌐', desc: '主站 · 全站话题',
+    label: '服务器 · HanBer · ALPHA' },
   { id: 'huimin', name: '惠民特区',   short: '惠民特区', icon: '🏫', desc: '上海市惠民中学 · 同学专属',
+    label: '服务器 · HanBer · HUIMING',
     inviteOnly: true, school: '上海市惠民中学', simple: true }
 ];
 function hbServerId() {
@@ -9080,7 +9097,7 @@ function router() {
     if (hbRouteLast === 'home' && active !== 'home') hbHomeY = window.scrollY || 0;
     if (active === 'home' && (hbRouteLast === 'post' || hbRouteLast === 'chat' || hbRouteLast === 'user')) hbRestoreY = hbHomeY;
   } catch (e) {}
-  var validRoutes = ['home', 'post', 'new', 'login', 'profile', 'user', 'notifications', 'messages', 'chat', 'tasks', 'shop', 'rank', 'settings', 'admin', 'codes', 'apps', 'feedback', 'featured', 'reading', 'activities', 'bank', 'quiz'];
+  var validRoutes = ['home', 'post', 'new', 'login', 'profile', 'user', 'notifications', 'messages', 'chat', 'tasks', 'shop', 'rank', 'settings', 'admin', 'codes', 'servers', 'apps', 'feedback', 'featured', 'reading', 'activities', 'bank', 'quiz'];
   /* v6.4.1 修复：点击话题/圈子筛选链接后，正确写入筛选状态再回首页渲染 */
   if (active === 'circle') { homeState.circle = r.params.get('id') || ''; homeState.topic = ''; homeState.category = 'all'; active = 'home'; }
   if (active === 'topic') { homeState.topic = r.params.get('id') || ''; homeState.circle = ''; homeState.category = 'all'; active = 'home'; }
@@ -9115,6 +9132,7 @@ function router() {
   if (active === 'settings') renderSettings();
   if (active === 'admin') renderAdmin();
   if (active === 'codes' && typeof renderInviteCodes === 'function') renderInviteCodes();
+  if (active === 'servers' && typeof renderServerPicker === 'function') renderServerPicker();
   if (active === 'apps') renderApps();
   if (active === 'featured') renderFeatured();
   if (active === 'reading') renderReading();
@@ -23121,6 +23139,26 @@ document.addEventListener('click', function (e) {
     var show = hbServerId() !== 'main' && (typeof authMode !== 'undefined' && authMode === 'signup');
     row.style.display = show ? 'block' : 'none';
   }
+  function rowsHtml() {
+    var h = '', cur = hbServerId();
+    for (var i = 0; i < HB_SERVERS.length; i++) {
+      var s = HB_SERVERS[i], on = s.id === cur;
+      h += '<button type="button" class="hb-srv' + (on ? ' on' : '') + '" data-srv="' + s.id + '">'
+        + '<span class="hb-srv-ico">' + s.icon + '</span>'
+        + '<span class="hb-srv-txt"><b>' + (s.label || s.name) + '</b><i>' + s.desc + '</i></span>'
+        + (on ? '<span class="hb-srv-on">当前</span>' : '<span class="hb-srv-go">›</span>')
+        + '</button>';
+    }
+    return h;
+  }
+  function renderServerPicker() {
+    var box = document.getElementById('servers-panel');
+    if (box) box.innerHTML = '<div class="hb-srv-pick">' + rowsHtml() + '</div>';
+    var legacy = document.getElementById('hb-srv-pick');
+    if (legacy) legacy.innerHTML = rowsHtml();
+  }
+  window.renderServerPicker = renderServerPicker;
+
   function paint() {
     meta = hbServerMeta();
     /* 品牌名 */
@@ -23129,20 +23167,11 @@ document.addEventListener('click', function (e) {
       if (bt) bt.textContent = 'HanBer云坛' + (meta.id === 'main' ? '' : ' · ' + meta.name);
       if (meta.id !== 'main') document.title = meta.name + ' · ' + document.title.replace(/^[^·]*·\s*/, '');
     } catch (e) {}
-    /* 服务器卡 */
-    var box = document.getElementById('hb-srv-pick');
-    if (box) {
-      var h = '';
-      for (var i = 0; i < HB_SERVERS.length; i++) {
-        var s = HB_SERVERS[i], on = s.id === meta.id;
-        h += '<button type="button" class="hb-srv' + (on ? ' on' : '') + '" data-srv="' + s.id + '">'
-          + '<span class="hb-srv-ico">' + s.icon + '</span>'
-          + '<span class="hb-srv-txt"><b>' + s.name + '</b><i>' + s.desc + '</i></span>'
-          + (on ? '<span class="hb-srv-on">当前</span>' : '')
-          + '</button>';
-      }
-      box.innerHTML = h;
-    }
+    /* 登录页底部小栏 */
+    var barTxt = document.getElementById('hb-srv-bar-txt');
+    if (barTxt) barTxt.textContent = meta.label || meta.name;
+    /* 选择服务器整屏页 */
+    renderServerPicker();
     /* 副标题 / 邀请码提示 */
     var sub = document.querySelector('#route-login .section-sub');
     if (sub) {
@@ -23171,19 +23200,21 @@ document.addEventListener('click', function (e) {
     location.reload();
   }
   function boot() {
-    /* 1) 把服务器选择器插进登录卡片 */
+    /* 1) v9.100：登录卡里不再放两张服务器卡，改成底部小栏 + 独立的「选择服务器」整屏页 */
+    try { paint(); } catch (e1a) {}
     try {
-      var card = document.querySelector('#route-login .card');
-      if (card && !document.getElementById('hb-srv-pick')) {
-        var pick = document.createElement('div');
-        pick.id = 'hb-srv-pick';
-        pick.className = 'hb-srv-pick';
-        var note = document.createElement('p');
-        note.id = 'hb-srv-note';
-        note.className = 'hb-srv-note';
-        card.insertBefore(note, card.firstChild);
-        card.insertBefore(pick, card.firstChild);
-      }
+      if ((location.hash || '').indexOf('#/servers') === 0) setTimeout(function () { try { renderServerPicker(); } catch (e1b) {} }, 0);
+      window.addEventListener('hashchange', function () {
+        if ((location.hash || '').indexOf('#/servers') === 0) setTimeout(function () { try { renderServerPicker(); } catch (e1c) {} }, 0);
+      });
+    } catch (e) {}
+    try {
+      document.addEventListener('click', function (e) {
+        var t = e.target && e.target.closest ? e.target.closest('#hb-srv-bar') : null;
+        if (!t) return;
+        e.preventDefault();
+        try { location.hash = '#/servers'; } catch (e2) {}
+      }, true);
     } catch (e) {}
     /* 2) 邀请码输入行（注册时才显示） */
     try {
@@ -23220,7 +23251,15 @@ document.addEventListener('click', function (e) {
           + '.hb-srv-txt i{font-style:normal;font-size:11.5px;color:var(--ink-3,#8b90a0)}'
           + '.hb-srv-on{font-size:11px;padding:2px 7px;border-radius:999px;background:color-mix(in srgb,var(--accent,#c8613a) 16%,transparent);color:var(--accent,#c8613a)}'
           + '.hb-srv-note{margin:0 0 10px;font-size:12px;color:var(--ink-3,#8b90a0);line-height:1.5}'
-          + '.hb-srv-note:empty{display:none}';
+          + '.hb-srv-note:empty{display:none}'
+          + '.hb-srv-go{font-size:16px;color:var(--ink-3,#8b90a0);opacity:.6}'
+          + '.hb-srv-bar{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:999px;'
+          + 'border:1px solid var(--line,#e5e2da);background:var(--surface,#fff);color:var(--ink-3,#8b90a0);'
+          + 'font:inherit;font-size:11.5px;letter-spacing:.3px;cursor:pointer;transition:transform .12s,background .15s}'
+          + '.hb-srv-bar:hover{background:var(--surface-2,#f6f4ef)}'
+          + '.hb-srv-bar:active{transform:scale(.98)}'
+          + '.hb-srv-dot{width:6px;height:6px;border-radius:50%;background:#3aa76d;box-shadow:0 0 0 3px rgba(58,167,109,.16)}'
+          + '.hb-srv-caret{opacity:.55}';
         document.head.appendChild(st);
       }
     } catch (e) {}
