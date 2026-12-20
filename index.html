@@ -23542,7 +23542,8 @@ document.addEventListener('click', function (e) {
       + '.hb96-btn{font:inherit;font-size:12.5px;padding:6px 12px;border-radius:999px;border:1px solid var(--line,#ded9cf);'
       + 'background:#fff;color:var(--ink,#1b2129);cursor:pointer}'
       + '.hb96-btn:active{transform:scale(.97)}'
-      + '.hb96-btn.danger{color:#c0392b;border-color:#e8c4be}';
+      + '.hb96-btn.danger{color:#c0392b;border-color:#e8c4be}'
+      + '.hb96-btn.armed{background:#fdecea;border-color:#e2726b;color:#a5281e;font-weight:600}';
     document.head.appendChild(st);
   }
 
@@ -23626,6 +23627,15 @@ document.addEventListener('click', function (e) {
     if (!box) return;
     style();
     if (!window.session || !window.session.token) {
+      /* 冷启动直接打开 #/codes 时，restoreSession 还没跑完：有 token 就先等情况，别误报「请先登录」 */
+      var hasTok = false;
+      try { hasTok = !!localStorage.getItem('forum_token'); } catch (eT) {}
+      if (hasTok && (box.__hb96Try || 0) < 12) {
+        box.__hb96Try = (box.__hb96Try || 0) + 1;
+        box.innerHTML = '<div class="hb96-card"><p class="hb96-empty">正在恢复登录…</p></div>';
+        setTimeout(function () { try { window.renderInviteCodes(); } catch (eR) {} }, 400);
+        return;
+      }
       box.innerHTML = '<div class="hb96-card"><p class="hb96-empty">请先登录管理员账号。</p>'
         + '<p style="margin-top:10px"><a class="btn btn-primary btn-sm" href="#/login">去登录</a></p></div>';
       return;
@@ -23635,6 +23645,7 @@ document.addEventListener('click', function (e) {
         + '<p class="hb96-tip">邀请码管理只对本服管理员开放。要开权限，找站长把账号角色改成 admin。</p></div>';
       return;
     }
+    box.__hb96Try = 0;
     box.innerHTML = shell();
     load();
 
@@ -23678,7 +23689,22 @@ document.addEventListener('click', function (e) {
       }
       var rv = b.getAttribute('data-hb96-revoke');
       if (rv) {
-        if (!window.confirm('作废邀请码 ' + rv + '？作废后这个码不能再用。')) return;
+        /* 两段式确认：第一次点击变成「确认作废」，4 秒内再点才真正作废。不用 window.confirm（会卡住内置浏览器/自动化，也不合整屏弹窗规范） */
+        if (b.getAttribute('data-armed') !== rv) {
+          b.setAttribute('data-armed', rv);
+          b.classList.add('armed');
+          b.textContent = '确认作废？';
+          try { toast('再点一次就作废 ' + rv); } catch (e6) {}
+          setTimeout(function () {
+            try {
+              if (b.isConnected && b.getAttribute('data-armed') === rv) {
+                b.removeAttribute('data-armed'); b.classList.remove('armed'); b.textContent = '作废';
+              }
+            } catch (e7) {}
+          }, 4000);
+          return;
+        }
+        b.removeAttribute('data-armed'); b.classList.remove('armed');
         rpc('revoke', { p_code: rv }).then(function (j) {
           try { toast(j && j.ok ? '已作废 ' + rv : '作废失败'); } catch (e5) {}
           fresh();
