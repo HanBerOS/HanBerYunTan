@@ -211,7 +211,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.93';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.95';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -8694,6 +8694,190 @@ var CloudStore = {
 };
 
 /* ============================================================
+ * v9.94 多服务器（总坛 / 惠民特区）
+ * ------------------------------------------------------------
+ * 一个前端、一套数据库，内容用 server 字段隔离；账号按服务器独立
+ * （登录/注册时把账号命名空间化，同一串手机号在两个服务器是两个账号）。
+ * 所有读写都从 CloudStore._fetch 这里统一加 server 条件 / 写 server 字段，
+ * 这样不用去改几百条零散的 URL。
+ * ============================================================ */
+var HB_SERVERS = [
+  { id: 'main',   name: 'HanBer 云坛', short: '总坛',     icon: '🌐', desc: '主站 · 全站话题' },
+  { id: 'huimin', name: '惠民特区',   short: '惠民特区', icon: '🏫', desc: '上海市惠民中学 · 同学专属',
+    invite: 'HMGZ2026', inviteOnly: true, school: '上海市惠民中学', simple: true }
+];
+function hbServerId() {
+  var id = '';
+  try { id = localStorage.getItem('hb_server') || ''; } catch (e) {}
+  for (var i = 0; i < HB_SERVERS.length; i++) if (HB_SERVERS[i].id === id) return id;
+  return 'main';
+}
+function hbServerMeta(id) {
+  id = id || hbServerId();
+  for (var i = 0; i < HB_SERVERS.length; i++) if (HB_SERVERS[i].id === id) return HB_SERVERS[i];
+  return HB_SERVERS[0];
+}
+function hbSetServer(id) {
+  try { localStorage.setItem('hb_server', id); } catch (e) {}
+}
+(function hb94Scoping() {
+  /* 读要按服务器隔离的：真正的内容表（列表/详情/搜索都走它们） */
+  var READ_SCOPE = {
+    posts: 1, comments: 1, circles: 1, topics: 1, announcements: 1
+  };
+  /* 只写时盖 server、读不加条件：这些表本身已经按「人/对象」隔离，
+     加服务器条件反而会漏数据（RPC 写通知时不会带 server，一滤就看不到） */
+  var STAMP_ONLY = {
+    profiles: 1, notifications: 1, messages: 1, post_likes: 1, user_signins: 1,
+    user_settings: 1, signins: 1, follows: 1, user_blocks: 1, spin_logs: 1,
+    skins: 1, sensitive_words: 1
+  };
+  var TABLES = READ_SCOPE, STAMP = STAMP_ONLY;
+  var orig = CloudStore._fetch;
+  function needScope(u) {
+    var m = /\/rest\/v1\/([a-z_]+)(\?|$)/.exec(u);
+    if (!m) return null;
+    if (TABLES[m[1]]) return m[1];
+    if (STAMP_ONLY[m[1]]) return m[1];
+    return null;
+  }
+  function scopeUrl(u, tbl) {
+    if (!TABLES[tbl]) return u;
+    if (/([?&])server=eq\./.test(u)) return u;
+    if (u.indexOf('?') < 0) return u + '?server=eq.' + hbServerId();
+    if (/[?&]$/.test(u)) return u + 'server=eq.' + hbServerId();
+    return u + '&server=eq.' + hbServerId();
+  }
+  function scopeOpts(u, opts, tbl) {
+    var method = (opts && opts.method) ? String(opts.method).toUpperCase() : 'GET';
+    if (!opts || !opts.body) return opts;
+    if (method !== 'POST' && method !== 'PATCH' && method !== 'PUT') return opts;
+    if (!(TABLES[tbl] || STAMP_ONLY[tbl])) return opts;
+    try {
+      var j = JSON.parse(opts.body);
+      var arr = Array.isArray(j) ? j : [j];
+      var changed = false;
+      for (var i = 0; i < arr.length; i++) {
+        var o = arr[i];
+        if (o && typeof o === 'object' && !Array.isArray(o) && o.server == null) { o.server = hbServerId(); changed = true; }
+      }
+      if (!changed) return opts;
+      var n = {}; for (var k in opts) n[k] = opts[k];
+      n.body = JSON.stringify(j);
+      return n;
+    } catch (e) { return opts; }
+  }
+  CloudStore._fetch = function (url, opts) {
+    var u = String(url || '');
+    /* 认证接口不动 */
+    if (u.indexOf('/auth/v1/') >= 0) return orig.apply(this, arguments);
+    var tbl = needScope(u);
+    if (!tbl) return orig.apply(this, arguments);
+    var args = Array.prototype.slice.call(arguments);
+    args[0] = scopeUrl(u, tbl);
+    if (args.length > 1) args[1] = scopeOpts(u, opts, tbl);
+    return orig.apply(this, args);
+  };
+  /* 账号命名空间：同一串手机号/邮箱在不同服务器 = 不同账号 */
+  function nsAccount(acc) {
+    var sid = hbServerId();
+    var a = String(acc == null ? '' : acc).trim();
+    if (sid === 'main' || !a) return a;
+    if (/^1\d{10}$/.test(a)) return a + '@phone.' + sid + '.hb';
+    if (a.indexOf('@') > 0) return sid + '+' + a;
+    return a + '@' + sid + '.hb';
+  }
+  var origLogin = CloudStore.login, origSignup = CloudStore.signup;
+  CloudStore.login = function (acc, pw) {
+    return origLogin.call(this, nsAccount(acc), pw).then(function (s) {
+      if (!s || !s.id || !s.token) return s;
+      var c = CloudStore._cfg();
+      return fetch(c.url + '/rest/v1/profiles?select=server,username&id=eq.' + s.id, {
+        headers: { 'apikey': c.key, 'Authorization': 'Bearer ' + s.token }
+      }).then(function (res) { return res.json(); }).then(function (rows) {
+        var p = (rows && rows[0]) || {};
+        try {
+          var pend = JSON.parse(localStorage.getItem('hb_pending_stamp') || 'null');
+          if (pend && pend.id === s.id) return s;
+        } catch (eP2) {}
+        if (p.server && String(p.server).trim() && p.server !== hbServerId()) {
+          try { CloudStore.logout(); } catch (e) {}
+          var err = new Error('这个账号属于「' + hbServerMeta(p.server).name + '」，请切换服务器再登录');
+          err.code = 'wrong_server';
+          throw err;
+        }
+        return s;
+      }).catch(function (e) {
+        if (e && (e.code === 'wrong_server' || /属于/.test(e.message || ''))) throw e;
+        return s;
+      });
+    });
+  };
+  CloudStore.signup = function (acc, pw, un) {
+    var sid = hbServerId();
+    return origSignup.call(this, nsAccount(acc), pw, un).then(function (s) {
+      try {
+        if (s && s.id) localStorage.setItem('hb_pending_stamp', JSON.stringify({ id: s.id, server: sid, username: String(un == null ? '' : un).trim() }));
+      } catch (eP) {}
+      /* v9.94 注册后补盖服务器标记：profiles 行由库里触发器创建，默认落 'main'，
+         这里用刚拿到的 token 把自己这行改成当前服务器，否则下次登录会被「账号属于别的服务器」挡住 */
+      if (!s || !s.token || !s.id) return s;
+      try {
+        var c = CloudStore._cfg();
+        var hdr = { 'apikey': c.key, 'Authorization': 'Bearer ' + s.token, 'Content-Type': 'application/json', 'Prefer': 'return=minimal' };
+        var patch = function (body) {
+          return fetch(c.url + '/rest/v1/profiles?id=eq.' + s.id, { method: 'PATCH', headers: hdr, body: JSON.stringify(body) });
+        };
+        var uname = String(un == null ? '' : un).trim();
+        if (sid === 'main' && !uname) return s;
+        var body = {};
+        if (sid !== 'main') body.server = sid;
+        if (uname && uname !== s.username) body.username = uname;
+        var again = function () { return patch(body).catch(function () {}); };
+        /* profiles 行由库里触发器创建，注册返回的瞬间可能还没落库 → 先打一次，1.5s 后再补一次（幂等） */
+        return again().then(function () { setTimeout(again, 1500); return s; }).catch(function () { return s; });
+      } catch (e) { return s; }
+    });
+  };
+
+  /* 发帖走的是 RPC create_post（函数里没 server 参数，插入的行会落到默认 'main'）：
+     拿到新帖 id 后补一条 PATCH 把它标到当前服务器 */
+  if (typeof CloudStore.createPost === 'function') {
+    var origCreate = CloudStore.createPost;
+    CloudStore.createPost = function (data) {
+      var sid = hbServerId();
+      return origCreate.call(this, data).then(function (row) {
+        if (sid === 'main') return row;
+        var pid = row && (row.id || (row[0] && row[0].id));
+        if (!pid) return row;
+        try {
+          var c = CloudStore._cfg();
+          fetch(c.url + '/rest/v1/posts?id=eq.' + encodeURIComponent(pid), {
+            method: 'PATCH',
+            headers: { 'apikey': c.key, 'Authorization': 'Bearer ' + (localStorage.getItem('forum_token') || ''), 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
+            body: JSON.stringify({ server: sid })
+          }).catch(function () {});
+        } catch (e) {}
+        return row;
+      });
+    };
+  }
+
+  /* 服务端搜索函数在库里跑，拿不到前端的服务器条件：结果回来再滤一遍
+     （返回行没有 server 字段时保持原样，不影响老行为） */
+  if (typeof CloudStore.searchPostsRpc === 'function') {
+    var origSearch = CloudStore.searchPostsRpc;
+    CloudStore.searchPostsRpc = function (q, lim) {
+      return origSearch.call(this, q, lim).then(function (rows) {
+        if (!Array.isArray(rows)) return rows;
+        var sid = hbServerId();
+        return rows.filter(function (r) { return !r || r.server == null || r.server === sid; });
+      });
+    };
+  }
+})();
+
+/* ============================================================
  * 会话
  * ============================================================ */
 var session = null;
@@ -10771,7 +10955,7 @@ function renderHome() {
   }
 
   /* 60秒缓存：先展示旧数据，后台静默刷新（解决频繁加载慢） */
-  var cacheKey = 'forum_home_' + (session ? session.id : 'guest');
+  var cacheKey = 'forum_home_' + hbServerId() + '_' + (session ? session.id : 'guest');
   var cached = null;
   try { cached = JSON.parse(sessionStorage.getItem(cacheKey) || 'null'); } catch (e) {}
   if (cached && cached.ts > Date.now() - 60000) {
@@ -10785,7 +10969,7 @@ function renderHome() {
        这里再叠一层 localStorage 的「上次真实内容」（同一账号，30 分钟内），立刻按旧样子画出来，
        网络回来再原地替换 —— 用户看到的是「一打开就有内容」，而不是一屏 loading。 */
     try {
-      var lsKey = 'hb_home_ls_' + (session ? session.id : 'guest');
+      var lsKey = 'hb_home_ls_' + hbServerId() + '_' + (session ? session.id : 'guest');
       var lsRaw = localStorage.getItem(lsKey);
       if (lsRaw) {
         var lc = JSON.parse(lsRaw);
@@ -10825,7 +11009,7 @@ function renderHome() {
     try { sessionStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), posts: posts, counts: counts, likes: likes, commented: commentedPosts })); } catch (e) {}
     try {
       if (posts && posts.length) {
-        localStorage.setItem('hb_home_ls_' + (session ? session.id : 'guest'),
+        localStorage.setItem('hb_home_ls_' + hbServerId() + '_' + (session ? session.id : 'guest'),
           JSON.stringify({ ts: Date.now(), posts: posts, counts: counts, likes: likes, commented: commentedPosts }));
       }
     } catch (eLS2) {}
@@ -22873,6 +23057,327 @@ document.addEventListener('click', function (e) {
   }, true);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
+})();
+</script>
+<script>
+/* ============================================================
+ * v9.94 服务器选择界面（登录页 / 顶栏 / 品牌名）
+ * ============================================================ */
+(function () {
+  if (window.__hb94ServerUI) return;
+  window.__hb94ServerUI = 1;
+  var meta = hbServerMeta();
+
+  function inv() {
+    var row = document.getElementById('row-invite');
+    if (!row) return;
+    var show = hbServerId() !== 'main' && (typeof authMode !== 'undefined' && authMode === 'signup');
+    row.style.display = show ? 'block' : 'none';
+  }
+  function paint() {
+    meta = hbServerMeta();
+    /* 品牌名 */
+    try {
+      var bt = document.querySelector('.brand-txt');
+      if (bt) bt.textContent = 'HanBer云坛' + (meta.id === 'main' ? '' : ' · ' + meta.name);
+      if (meta.id !== 'main') document.title = meta.name + ' · ' + document.title.replace(/^[^·]*·\s*/, '');
+    } catch (e) {}
+    /* 服务器卡 */
+    var box = document.getElementById('hb-srv-pick');
+    if (box) {
+      var h = '';
+      for (var i = 0; i < HB_SERVERS.length; i++) {
+        var s = HB_SERVERS[i], on = s.id === meta.id;
+        h += '<button type="button" class="hb-srv' + (on ? ' on' : '') + '" data-srv="' + s.id + '">'
+          + '<span class="hb-srv-ico">' + s.icon + '</span>'
+          + '<span class="hb-srv-txt"><b>' + s.name + '</b><i>' + s.desc + '</i></span>'
+          + (on ? '<span class="hb-srv-on">当前</span>' : '')
+          + '</button>';
+      }
+      box.innerHTML = h;
+    }
+    /* 副标题 / 邀请码提示 */
+    var sub = document.querySelector('#route-login .section-sub');
+    if (sub) {
+      if (meta.id === 'main') {
+        /* 总坛交给 i18n，别覆盖成中文 */
+        if (sub.dataset.hbSrv === '1') { sub.textContent = t('login.sub'); delete sub.dataset.hbSrv; }
+      } else {
+        sub.dataset.hbSrv = '1';
+        sub.textContent = meta.school ? meta.school + ' · 仅限本校同学，注册需邀请码' : meta.desc;
+      }
+    }
+    var note = document.getElementById('hb-srv-note');
+    if (note) note.textContent = meta.inviteOnly ? '🏫 惠民特区为邀请制，注册需要学校发放的邀请码；已有账号直接登录。' : '';
+    inv();
+  }
+  function switchTo(id) {
+    if (id === hbServerId()) return;
+    hbSetServer(id);
+    var hasSession = false;
+    try { hasSession = !!(localStorage.getItem('forum_token')); } catch (e) {}
+    if (hasSession) {
+      try { CloudStore.logout(); } catch (e) {}
+      try { localStorage.removeItem('forum_token'); localStorage.removeItem('forum_refresh'); } catch (e) {}
+    }
+    try { location.hash = '#/login'; } catch (e) {}
+    location.reload();
+  }
+  function boot() {
+    /* 1) 把服务器选择器插进登录卡片 */
+    try {
+      var card = document.querySelector('#route-login .card');
+      if (card && !document.getElementById('hb-srv-pick')) {
+        var pick = document.createElement('div');
+        pick.id = 'hb-srv-pick';
+        pick.className = 'hb-srv-pick';
+        var note = document.createElement('p');
+        note.id = 'hb-srv-note';
+        note.className = 'hb-srv-note';
+        card.insertBefore(note, card.firstChild);
+        card.insertBefore(pick, card.firstChild);
+      }
+    } catch (e) {}
+    /* 2) 邀请码输入行（注册时才显示） */
+    try {
+      var form = document.getElementById('auth-form');
+      if (form && !document.getElementById('row-invite')) {
+        var row = document.createElement('div');
+        row.className = 'form-row';
+        row.id = 'row-invite';
+        row.style.display = 'none';
+        row.innerHTML = '<label class="form-label">🏫 邀请码</label>'
+          + '<input class="input" id="au-invite" maxlength="24" placeholder="请输入惠民中学发放的邀请码" autocomplete="off" spellcheck="false">';
+        var pw = document.getElementById('au-password');
+        var pwRow = pw ? pw.closest('.form-row') : null;
+        if (pwRow && pwRow.parentNode) pwRow.parentNode.insertBefore(row, pwRow.nextSibling);
+        else form.appendChild(row);
+      }
+    } catch (e) {}
+    /* 3) 样式 */
+    try {
+      if (!document.getElementById('hb-srv-style')) {
+        var st = document.createElement('style');
+        st.id = 'hb-srv-style';
+        st.textContent = ''
+          + '.hb-srv-pick{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}'
+          + '.hb-srv{display:flex;align-items:center;gap:10px;width:100%;text-align:left;cursor:pointer;'
+          + 'padding:10px 12px;border-radius:12px;border:1px solid var(--line,#e5e2da);background:var(--surface,#fff);'
+          + 'color:var(--ink,#1b2129);font:inherit;transition:transform .12s,border-color .12s}'
+          + '.hb-srv:active{transform:scale(.99)}'
+          + '.hb-srv.on{border-color:var(--accent,#c8613a);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent,#c8613a) 22%,transparent)}'
+          + '.hb-srv-ico{font-size:20px;line-height:1}'
+          + '.hb-srv-txt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}'
+          + '.hb-srv-txt b{font-size:14px;font-weight:700}'
+          + '.hb-srv-txt i{font-style:normal;font-size:11.5px;color:var(--ink-3,#8b90a0)}'
+          + '.hb-srv-on{font-size:11px;padding:2px 7px;border-radius:999px;background:color-mix(in srgb,var(--accent,#c8613a) 16%,transparent);color:var(--accent,#c8613a)}'
+          + '.hb-srv-note{margin:0 0 10px;font-size:12px;color:var(--ink-3,#8b90a0);line-height:1.5}'
+          + '.hb-srv-note:empty{display:none}';
+        document.head.appendChild(st);
+      }
+    } catch (e) {}
+    /* 4) 点击切换 */
+    document.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('.hb-srv') : null;
+      if (!b) return;
+      e.preventDefault();
+      switchTo(b.getAttribute('data-srv'));
+    }, true);
+    /* 5) 注册时校验邀请码（先于原表单处理，失败就拦下来） */
+    document.addEventListener('submit', function (e) {
+      var f = e.target;
+      if (!f || f.id !== 'auth-form') return;
+      var m = hbServerMeta();
+      if (!m.inviteOnly) return;
+      if (typeof authMode !== 'undefined' && authMode !== 'signup') return;
+      var el = document.getElementById('au-invite');
+      var code = ((el && el.value) || '').trim().toUpperCase();
+      if (!code) {
+        e.preventDefault(); e.stopPropagation();
+        try { toast('请输入邀请码'); } catch (e1) {}
+        if (el) el.focus();
+        return;
+      }
+      if (code !== String(m.invite || '').toUpperCase()) {
+        e.preventDefault(); e.stopPropagation();
+        try { toast('邀请码不正确，请找学校负责人确认'); } catch (e2) {}
+        return;
+      }
+    }, true);
+    /* 6) 每次渲染登录页都刷新一遍选择器状态 */
+    try {
+      var rl = window.renderLogin;
+      if (typeof rl === 'function' && !rl.__hb94) {
+        window.renderLogin = function () { var r = rl.apply(this, arguments); paint(); return r; };
+        window.renderLogin.__hb94 = 1;
+      }
+    } catch (e) {}
+    paint();
+    /* 7) 已经带着「总坛」的登录态进到别的服务器 → 自动退出并提示 */
+    if (hbServerId() !== 'main') {
+      setTimeout(function () {
+        try {
+          var tok = localStorage.getItem('forum_token');
+          if (!tok) return;
+          var c = CloudStore._cfg();
+          fetch(c.url + '/auth/v1/user', { headers: { apikey: c.key, Authorization: 'Bearer ' + tok } })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (u) {
+              if (!u || !u.id) return;
+              return fetch(c.url + '/rest/v1/profiles?select=server&id=eq.' + u.id, {
+                headers: { apikey: c.key, Authorization: 'Bearer ' + tok }
+              }).then(function (r2) { return r2.json(); }).then(function (rows) {
+                var p = (rows && rows[0]) || {};
+                if (p.server && String(p.server).trim() && p.server !== hbServerId()) {
+                  try { CloudStore.logout(); } catch (e3) {}
+                  try { toast('已切到' + hbServerMeta().name + '，请用本校账号登录'); } catch (e4) {}
+                }
+              });
+            }).catch(function () {});
+        } catch (e) {}
+      }, 1800);
+    }
+    /* v9.94 注册后补写「服务器标记 + 昵称」：幂等，有 pending_stamp 且已登录才跑 */
+    try { hbApplyStamp(); setTimeout(hbApplyStamp, 1200); } catch (eA) {}
+  }
+  function hbApplyStamp() {
+    var pend = null;
+    try { pend = JSON.parse(localStorage.getItem('hb_pending_stamp') || 'null'); } catch (e) { return; }
+    if (!pend || !pend.id) return;
+    var tok = localStorage.getItem('forum_token');
+    if (!tok) return;
+    var c;
+    try { c = CloudStore._cfg(); } catch (e2) { return; }
+    var body = {};
+    if (pend.server) body.server = pend.server;
+    if (pend.username) body.username = pend.username;
+    if (!body.server && !body.username) { try { localStorage.removeItem('hb_pending_stamp'); } catch (e5) {} return; }
+    fetch(c.url + '/rest/v1/profiles?id=eq.' + pend.id, {
+      method: 'PATCH',
+      headers: { 'apikey': c.key, 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
+      body: JSON.stringify(body)
+    }).then(function () {
+      try { localStorage.removeItem('hb_pending_stamp'); } catch (e6) {}
+    }).catch(function () {});
+  }
+  window.hbApplyStamp = hbApplyStamp;
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
+</script>
+<script>
+/* ============================================================
+ * v9.94 简洁模式：惠民特区只保留论坛基本功能
+ * 首页列表 / 发帖 / 帖子详情 / 回复 / 搜索 / 通知 / 私信 / 我的 / 设置
+ * 其余（应用、精选、阅读、任务、商城、活动、银行、问卷、排行、反馈、签到、
+ * 每日话题、AI 助手、定时发布、投票、彩蛋动画）在这个服务器里全部收起来。
+ * ============================================================ */
+(function () {
+  var meta = (typeof hbServerMeta === 'function') ? hbServerMeta() : null;
+  if (!meta || !meta.simple) return;
+  document.documentElement.setAttribute('data-hb-simple', '1');
+
+  var st = document.createElement('style');
+  st.textContent = [
+    /* 简洁模式统一走极简浅色主题（setTheme('minimal') 已经在下面强制），这里只补几处收尾 */
+    'html[data-hb-simple] .card,html[data-hb-simple] .post-card,html[data-hb-simple] .route{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}',
+    'html[data-hb-simple] #signin-btn,html[data-hb-simple] #daily-topic,html[data-hb-simple] #firstpost-guide,html[data-hb-simple] #ctx-chips{display:none!important}',
+    'html[data-hb-simple] .post-ribbon,html[data-hb-simple] .post-badges{display:none!important}',
+    /* 平铺底色 + 白卡片 + 深字：不管主题变量怎么继承，先把「看得清的论坛」画出来 */
+    'html[data-hb-simple] body{background:#f7f7f5!important;background-image:none!important;color:#1a1a1a!important}',
+    'html[data-hb-simple] .topbar{background:#ffffff!important;border-bottom:1px solid #e6e4df!important;box-shadow:none!important;backdrop-filter:none!important}',
+    'html[data-hb-simple] .brand,html[data-hb-simple] .nav-link{color:#33302a!important}',
+    'html[data-hb-simple] .card,html[data-hb-simple] .post-item,html[data-hb-simple] .app-card{background:#ffffff!important;background-image:none!important;border:1px solid #e6e4df!important;border-radius:10px!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}',
+    'html[data-hb-simple] .post-title,html[data-hb-simple] .section-title{color:#141414!important}',
+    'html[data-hb-simple] .post-excerpt,html[data-hb-simple] .section-sub{color:#5a5750!important}',
+    'html[data-hb-simple] .post-meta,html[data-hb-simple] .muted{color:#8b877e!important}',
+    'html[data-hb-simple] .input,html[data-hb-simple] .textarea,html[data-hb-simple] .select,html[data-hb-simple] .searchbox input{background:#ffffff!important;border:1px solid #ddd9d1!important;color:#1a1a1a!important}',
+    'html[data-hb-simple] .btn-primary{background:#1a1a1a!important;border-color:#1a1a1a!important;color:#fff!important}',
+    /* 主题变量里还残留深色文字色，正文统一钉成深灰，避免白底白字 */
+    'html[data-hb-simple] main,html[data-hb-simple] .container,html[data-hb-simple] .route{color:#26241f!important}',
+    'html[data-hb-simple] .empty-title,html[data-hb-simple] .empty p,html[data-hb-simple] .empty a{color:#6b675f!important}',
+    'html[data-hb-simple] .chip{background:#fff!important;border:1px solid #ddd9d1!important;color:#4a463f!important}',
+    'html[data-hb-simple] .chip.active{background:#1a1a1a!important;border-color:#1a1a1a!important;color:#fff!important}',
+    'html[data-hb-simple] .searchbox svg{color:#8b877e!important}',
+    'html[data-hb-simple] .hb-srv,html[data-hb-simple] .nav-link{transition:none!important}'
+  ].join('\n');
+  document.head.appendChild(st);
+
+  /* 主题锁死极简浅色：这个服务器不要液态玻璃、不要深色花主题 */
+  try {
+    var st0 = window.setTheme;
+    if (typeof st0 === 'function' && !st0.__hbSimple) {
+      window.setTheme = function () { return st0.call(window, 'minimal'); };
+      window.setTheme.__hbSimple = 1;
+      window.setTheme('minimal');
+    }
+  } catch (eT) {}
+
+  var HIDE_HREF = { '#/apps': 1, '#/featured': 1, '#/reading': 1, '#/tasks': 1, '#/shop': 1, '#/activities': 1, '#/bank': 1, '#/quiz': 1, '#/rank': 1, '#/feedback': 1 };
+
+  function pruneNav() {
+    var nav = document.getElementById('nav');
+    if (!nav) return;
+    var links = nav.querySelectorAll('a[href]');
+    for (var i = links.length - 1; i >= 0; i--) {
+      if (HIDE_HREF[links[i].getAttribute('href')]) links[i].parentNode.removeChild(links[i]);
+    }
+    var coins = nav.querySelector('#nav-coins');
+    if (coins) coins.parentNode.removeChild(coins);
+    var apk = nav.querySelector('#nav-install');
+    if (apk) apk.parentNode.removeChild(apk);
+  }
+  function pruneHome() {
+    ['signin-btn', 'daily-topic', 'firstpost-guide'].forEach(function (id) {
+      var e = document.getElementById(id);
+      if (e) e.style.display = 'none';
+    });
+  }
+  function pruneCompose() {
+    /* 发帖页：AI 助手 / 定时发布 / 投票 / 默契问卷 收起，只留标题+分类+正文+附件 */
+    try {
+      var btns = document.querySelectorAll('[data-hbact="quiz-from-post"], [data-ai]');
+      for (var i = 0; i < btns.length; i++) {
+        var host = btns[i].closest('.form-row') || btns[i].parentNode;
+        if (host && host.style) host.style.display = 'none';
+      }
+      ['np-sched-at', 'np-sched-clear', 'np-sched-list', 'np-poll-toggle'].forEach(function (id) {
+        var e = document.getElementById(id);
+        if (!e) return;
+        var row = e.closest('.form-row'); if (row) row.style.display = 'none';
+      });
+    } catch (e) {}
+  }
+  function guardRoute() {
+    var h = (location.hash || '#/').replace(/^#/, '');
+    if (HIDE_HREF['#' + h.split('?')[0]]) location.hash = '#/';
+  }
+  function all() { pruneNav(); pruneHome(); pruneCompose(); guardRoute(); }
+
+  var rn = window.renderNav;
+  if (typeof rn === 'function' && !rn.__hbSimple) {
+    window.renderNav = function () { var r = rn.apply(this, arguments); try { pruneNav(); } catch (e) {} return r; };
+    window.renderNav.__hbSimple = 1;
+  }
+  /* 「更多」抽屉里的花功能磁贴也收掉：只留通知 / 私信 / 我的 / 设置 / 退出 */
+  var KEEP_TILE = { '#/notifications': 1, '#/messages': 1, '#/profile': 1, '#/settings': 1 };
+  function pruneSheet() {
+    var sheet = document.getElementById('hb-discover');
+    if (!sheet) return;
+    var tiles = sheet.querySelectorAll('.hb86-tile');
+    for (var i = tiles.length - 1; i >= 0; i--) {
+      var t = tiles[i], href = t.getAttribute('href') || '', act = t.getAttribute('data-action') || '';
+      if (act === 'logout' || KEEP_TILE[href]) continue;
+      t.parentNode.removeChild(t);
+    }
+  }
+  try {
+    new MutationObserver(function () { pruneSheet(); }).observe(document.body, { childList: true });
+  } catch (e) {}
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', all); else all();
+  window.addEventListener('hashchange', function () { setTimeout(all, 30); });
+  setInterval(function () { try { pruneNav(); pruneCompose(); } catch (e) {} }, 2500);
 })();
 </script>
 </body>
