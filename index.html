@@ -211,7 +211,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.97';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.98';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -23553,9 +23553,13 @@ document.addEventListener('click', function (e) {
       +   '<h3 class="hb96-h">🎫 生成一次性邀请码</h3>'
       +   '<p class="hb96-tip">每个码只能注册一个人，被用掉当场失效，但会留在下面的使用记录里。</p>'
       +   '<div class="hb96-row">'
+      +     '<input class="input" id="hb96-custom" maxlength="16" placeholder="自定义码（可不填，4–16 位字母数字）" autocomplete="off" spellcheck="false">'
+      +   '</div>'
+      +   '<div class="hb96-row" style="margin-top:8px">'
       +     '<input class="input" id="hb96-note" maxlength="40" placeholder="备注（给谁用，可不填）" autocomplete="off">'
       +     '<button type="button" class="btn btn-primary" id="hb96-gen">生成</button>'
       +   '</div>'
+      +   '<p class="hb96-tip" style="margin:10px 0 0">留空就是随机 8 位；自己填的话只认字母和数字，像「12BAN3」「VIP2027」，同一个码不能用第二次。</p>'
       +   '<div id="hb96-new"></div>'
       + '</div>'
       + '<div class="hb96-card">'
@@ -23653,14 +23657,24 @@ document.addEventListener('click', function (e) {
     if (gen) gen.addEventListener('click', function () {
       var noteEl = document.getElementById('hb96-note');
       var note = noteEl ? noteEl.value.trim() : '';
+      var cusEl = document.getElementById('hb96-custom');
+      var cus = cusEl ? cusEl.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+      if (cusEl && cusEl.value.trim() && cus !== cusEl.value.trim().toUpperCase()) {
+        cusEl.value = cus;
+      }
+      if (cus && cus.length < 4) {
+        try { toast('自定义码至少 4 位'); } catch (eA) {}
+        return;
+      }
       gen.disabled = true;
       var old = gen.textContent;
       gen.textContent = '生成中…';
-      rpc('create', { p_note: note }).then(function (j) {
+      rpc('create', { p_code: cus || null, p_note: note }).then(function (j) {
         gen.disabled = false; gen.textContent = old;
         var slot = document.getElementById('hb96-new');
         if (j && j.ok && j.code) {
           if (noteEl) noteEl.value = '';
+          if (cusEl) cusEl.value = '';
           if (slot) {
             slot.innerHTML = '<div class="hb96-code"><b>' + esc(j.code) + '</b>'
               + '<button type="button" class="hb96-btn" data-hb96-copy="' + esc(j.code) + '">复制</button>'
@@ -23669,7 +23683,14 @@ document.addEventListener('click', function (e) {
           try { copyText(j.code); toast('邀请码 ' + j.code + ' 已生成并复制'); } catch (e) {}
           fresh();
         } else {
-          try { toast('生成失败：' + ((j && j.reason) || '未知原因')); } catch (e2) {}
+          var why = {
+            bad_format: '只能字母+数字，4–16 位',
+            exists: '这个码已经被占用了，换一个',
+            used_before: '这个码以前用过，记录会打架，换一个',
+            reserved: '这是学校固定码，不能拿来当自定义码',
+            forbidden: '当前账号没有管理员权限'
+          }[(j && j.reason) || ''] || ((j && j.reason) || '未知原因');
+          try { toast('生成失败：' + why); } catch (e2) {}
         }
       }).catch(function () {
         gen.disabled = false; gen.textContent = old;
