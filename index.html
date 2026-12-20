@@ -211,7 +211,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.98';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.99';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -8737,7 +8737,7 @@ var CloudStore = {
 var HB_SERVERS = [
   { id: 'main',   name: 'HanBer 云坛', short: '总坛',     icon: '🌐', desc: '主站 · 全站话题' },
   { id: 'huimin', name: '惠民特区',   short: '惠民特区', icon: '🏫', desc: '上海市惠民中学 · 同学专属',
-    invite: 'HMGZ2026', inviteOnly: true, school: '上海市惠民中学', simple: true }
+    inviteOnly: true, school: '上海市惠民中学', simple: true }
 ];
 function hbServerId() {
   var id = '';
