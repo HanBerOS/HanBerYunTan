@@ -211,7 +211,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.95';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.96';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -1538,6 +1538,12 @@ body[data-theme="maximal"].dark-theme .select { background:rgba(22,15,36,.6) !im
     <h2 class="section-title" data-i18n="admin.title">管理员控制台</h2>
     <p class="section-sub" data-i18n="admin.sub">用户管理、内容审核、功能封禁。</p>
     <div id="admin-panel"></div>
+  </section>
+  <!-- v9.96 一次性邀请码管理 -->
+  <section class="route" id="route-codes">
+    <h2 class="section-title">🎫 邀请码管理</h2>
+    <p class="section-sub">只想让本校同学进来：一人一码，用掉即失效，但留下使用记录。</p>
+    <div id="codes-panel"></div>
   </section>
    <!-- 精选 / 社区知识库 -->
    <section class="route" id="route-featured">
@@ -6272,7 +6278,7 @@ function setLang(id) {
   /* 按当前路由重渲染，保证私聊/帖子/个人页/管理后台/通知页等全部跟随语言切换 */
   var r = parseHash();
   var active = r.path;
-  var validRoutes = ['home', 'post', 'new', 'login', 'profile', 'user', 'notifications', 'messages', 'chat', 'tasks', 'shop', 'rank', 'settings', 'admin', 'apps', 'feedback', 'featured', 'reading', 'activities', 'bank', 'quiz'];
+  var validRoutes = ['home', 'post', 'new', 'login', 'profile', 'user', 'notifications', 'messages', 'chat', 'tasks', 'shop', 'rank', 'settings', 'admin', 'codes', 'apps', 'feedback', 'featured', 'reading', 'activities', 'bank', 'quiz'];
   if (active === 'circle') { homeState.circle = r.params.get('id') || ''; homeState.topic = ''; homeState.category = 'all'; active = 'home'; }
   if (active === 'topic') { homeState.topic = r.params.get('id') || ''; homeState.circle = ''; homeState.category = 'all'; active = 'home'; }
   /* 修复：回到首页且无圈子/话题参数时清空筛选（话题/圈子条"全部"点击生效） */
@@ -6300,6 +6306,7 @@ function setLang(id) {
     if (active === 'feedback') renderFeedback();
   if (active === 'settings') renderSettings();
   if (active === 'admin') renderAdmin();
+  if (active === 'codes') renderInviteCodes();
   if (active === 'apps') renderApps();
   if (active === 'featured') renderFeatured();
   if (active === 'reading') renderReading();
@@ -7130,16 +7137,24 @@ var CloudStore = {
   },
 
   /* 认证 */
-  signup: function (account, password, username) {
+  /* v9.96：signup 支持 opts{server, invite}
+     - 昵称/服务器写进 auth metadata，库里 handle_new_user 直接落对行
+     - profiles 由「POST 新建」改成 upsert（行是触发器建的，新建必然撞主键）
+     - 注册成功后消费一次性邀请码（写使用记录 + 删除码） */
+  signup: function (account, password, username, opts) {
     var self = this;
     var c = this._cfg();
+    opts = opts || {};
+    var sid = opts.server || (typeof hbServerId === 'function' ? hbServerId() : 'main');
+    var invite = String(opts.invite || '').trim().toUpperCase();
     account = cleanAccount(account);
     var isPhoneAcc = isPhone(account);
     var email = isPhoneAcc ? account + '@phone.yuntan.local' : account;
+    var un = String(username == null ? '' : username).trim();
     return this._fetch(c.url + '/auth/v1/signup', {
       method: 'POST',
       headers: { 'apikey': c.key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email, password: password })
+      body: JSON.stringify({ email: email, password: password, data: { username: un, server: sid, invite: invite } })
     })
     .then(function (res) { return res.json().then(function (data) { return { res: res, data: data }; }); })
     .then(function (r) {
@@ -7151,23 +7166,41 @@ var CloudStore = {
       var u = data.user, tok = data.access_token || (data.session && data.session.access_token);
       var rTok = data.refresh_token || (data.session && data.session.refresh_token) || '';
       if (!tok) return { needConfirm: true };
-      /* 创建 profile */
-      return self._fetch(c.url + '/rest/v1/profiles', {
-        method: 'POST',
-        headers: { 'apikey': c.key, 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
-        body: JSON.stringify({
-          id: u.id,
-          username: username || '用户' + account.slice(-4),
-          email: email,
-          phone: isPhoneAcc ? account : null,
-          role: 'user'
-        })
+      /* 补全 profile：upsert 到触发器建的那一行 */
+      var body = { id: u.id, email: email, role: 'user', server: sid };
+      /* 手机号两种来源：直接手机号，或专服的 139xxx@phone.huimin.hb 命名空间邮箱 */
+      var mPhone = /^(1\d{10})@phone\./.exec(email);
+      if (isPhoneAcc) body.phone = account;
+      else if (mPhone) body.phone = mPhone[1];
+      if (un) body.username = un;
+      var upsert = function (payload) {
+        return self._fetch(c.url + '/rest/v1/profiles?on_conflict=id', {
+          method: 'POST',
+          headers: { 'apikey': c.key, 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json', 'Prefer': 'return=representation,resolution=merge-duplicates' },
+          body: JSON.stringify(payload)
+        }).then(function (res) { return res.json().then(function (j) { return { ok: res.ok, rows: j }; }); });
+      };
+      return upsert(body).then(function (r1) {
+        /* 昵称被别人占用：去掉昵称再写一次，昵称保留触发器给的默认值 */
+        if (r1.ok) return r1;
+        var plain = {}; for (var k in body) plain[k] = body[k];
+        delete plain.username;
+        return upsert(plain);
       })
-      .then(function (res) { return res.json().then(function (j) { return { ok: res.ok, rows: j }; }); })
-      .then(function (r) {
-        var rows = Array.isArray(r.rows) ? r.rows : [];
+      .then(function (r2) {
+        var rows = Array.isArray(r2.rows) ? r2.rows : [];
         var p = rows[0] || {};
-        return { id: u.id, username: p.username || username, email: email, avatar_url: p.avatar_url || '', token: tok, refreshToken: rTok, role: p.role || 'user', phone: p.phone, credit_score: p.credit_score == null ? 100 : p.credit_score, credit_frozen: !!p.credit_frozen, bank_admin: !!p.bank_admin };
+        /* 消费邀请码：失败不影响注册结果 */
+        if (invite) {
+          try {
+            self._fetch(c.url + '/rest/v1/rpc/hb_invite_admin', {
+              method: 'POST',
+              headers: { 'apikey': c.key, 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ p_action: 'consume', p_code: invite, p_server: sid })
+            }).catch(function () {});
+          } catch (e) {}
+        }
+        return { id: u.id, username: p.username || un || ('用户' + account.slice(-4)), email: email, avatar_url: p.avatar_url || '', token: tok, refreshToken: rTok, role: p.role || 'user', phone: p.phone, credit_score: p.credit_score == null ? 100 : p.credit_score, credit_frozen: !!p.credit_frozen, bank_admin: !!p.bank_admin };
       });
     });
   },
@@ -8813,9 +8846,11 @@ function hbSetServer(id) {
       });
     });
   };
-  CloudStore.signup = function (acc, pw, un) {
+  CloudStore.signup = function (acc, pw, un, opts) {
     var sid = hbServerId();
-    return origSignup.call(this, nsAccount(acc), pw, un).then(function (s) {
+    opts = opts || {};
+    if (!opts.server) opts.server = sid;
+    return origSignup.call(this, nsAccount(acc), pw, un, opts).then(function (s) {
       try {
         if (s && s.id) localStorage.setItem('hb_pending_stamp', JSON.stringify({ id: s.id, server: sid, username: String(un == null ? '' : un).trim() }));
       } catch (eP) {}
@@ -9045,7 +9080,7 @@ function router() {
     if (hbRouteLast === 'home' && active !== 'home') hbHomeY = window.scrollY || 0;
     if (active === 'home' && (hbRouteLast === 'post' || hbRouteLast === 'chat' || hbRouteLast === 'user')) hbRestoreY = hbHomeY;
   } catch (e) {}
-  var validRoutes = ['home', 'post', 'new', 'login', 'profile', 'user', 'notifications', 'messages', 'chat', 'tasks', 'shop', 'rank', 'settings', 'admin', 'apps', 'feedback', 'featured', 'reading', 'activities', 'bank', 'quiz'];
+  var validRoutes = ['home', 'post', 'new', 'login', 'profile', 'user', 'notifications', 'messages', 'chat', 'tasks', 'shop', 'rank', 'settings', 'admin', 'codes', 'apps', 'feedback', 'featured', 'reading', 'activities', 'bank', 'quiz'];
   /* v6.4.1 修复：点击话题/圈子筛选链接后，正确写入筛选状态再回首页渲染 */
   if (active === 'circle') { homeState.circle = r.params.get('id') || ''; homeState.topic = ''; homeState.category = 'all'; active = 'home'; }
   if (active === 'topic') { homeState.topic = r.params.get('id') || ''; homeState.circle = ''; homeState.category = 'all'; active = 'home'; }
@@ -9079,6 +9114,7 @@ function router() {
     if (active === 'feedback') renderFeedback();
   if (active === 'settings') renderSettings();
   if (active === 'admin') renderAdmin();
+  if (active === 'codes') renderInviteCodes();
   if (active === 'apps') renderApps();
   if (active === 'featured') renderFeatured();
   if (active === 'reading') renderReading();
@@ -15200,12 +15236,16 @@ document.addEventListener('submit', function (e) {
       if (!account) { toast('请输入手机号或邮箱'); btn.disabled = false; return; }
     }
 
+    /* v9.96：把邀请码一起带进注册流程（服务端校验 + 消费） */
+    var inviteEl = $('#au-invite');
+    var inviteCode = inviteEl ? String(inviteEl.value || '').trim().toUpperCase() : '';
     var task = authMode === 'login'
       ? CloudStore.login(account, password)
-      : CloudStore.signup(account, password, username);
+      : CloudStore.signup(account, password, username, { invite: inviteCode, server: hbServerId() });
 
     task.then(function (s) {
       if (!s) { toast('注册成功，请登录'); btn.disabled = false; authMode = 'login'; renderLogin(); return; }
+      if (inviteCode) { try { window.__hbInvitePass = ''; if (inviteEl) inviteEl.value = ''; } catch (eIv) {} }
       /* v7.0 冻结检查：信誉分为0或已冻结 → 禁止登录 */
       if (authMode === 'login' && (s.credit_frozen || s.credit_score <= 0)) {
         toast('账号已冻结（信誉分为0），无法登录。请联系管理员解冻。');
@@ -20889,6 +20929,12 @@ initDeskPet();
     EXTRA.forEach(function (x) {
       items += '<button type="button" class="hb86-tile" data-hb86="' + x.key + '"><span style="font-size:18px">' + x.icon + '</span><span>' + (x.tk ? (t(x.tk) === x.tk ? x.name : t(x.tk)) : x.name) + '</span></button>';
     });
+    /* v9.96：管理员才看得到的「邀请码」入口 */
+    try {
+      if (window.session && (session.role === 'admin' || session.role === 'super')) {
+        items += '<button type="button" class="hb86-tile" data-hb86="codes"><span style="font-size:18px">🎫</span><span>邀请码</span></button>';
+      }
+    } catch (eAdm) {}
     mask.innerHTML = '<div class="hb86-sheet"><div class="hb86-head"><h3>' + t('menu.discover') + '</h3>'
       + '<button class="btn btn-sm btn-ghost" data-hb86-close="1">' + t('menu.close') + '</button></div>'
       + '<div class="hb86-grid">' + (items || '<p style="padding:12px;color:var(--ink-3)">暂无更多入口</p>') + '</div></div>';
@@ -20904,6 +20950,7 @@ initDeskPet();
     });
   }
   function routeExtra(k) {
+    if (k === 'codes') { location.hash = '#/codes'; return; }
     if (k === 'invite') return inviteModal();
     if (k === 'skins') return skinsModal();
     if (k === 'perks') return perksModal();
@@ -23147,7 +23194,8 @@ document.addEventListener('click', function (e) {
         row.id = 'row-invite';
         row.style.display = 'none';
         row.innerHTML = '<label class="form-label">🏫 邀请码</label>'
-          + '<input class="input" id="au-invite" maxlength="24" placeholder="请输入惠民中学发放的邀请码" autocomplete="off" spellcheck="false">';
+          + '<input class="input" id="au-invite" maxlength="24" placeholder="输入管理员或学校发给你的邀请码" autocomplete="off" spellcheck="false" style="text-transform:uppercase">'
+          + '<p style="margin:6px 0 0;font-size:11.5px;line-height:1.5;color:var(--ink-3,#8b90a0)">一人一码，用掉就失效；没有码就找管理员要一个。</p>';
         var pw = document.getElementById('au-password');
         var pwRow = pw ? pw.closest('.form-row') : null;
         if (pwRow && pwRow.parentNode) pwRow.parentNode.insertBefore(row, pwRow.nextSibling);
@@ -23183,7 +23231,28 @@ document.addEventListener('click', function (e) {
       e.preventDefault();
       switchTo(b.getAttribute('data-srv'));
     }, true);
-    /* 5) 注册时校验邀请码（先于原表单处理，失败就拦下来） */
+    /* 5) 注册时校验邀请码（先于原表单处理，失败就拦下来）
+       v9.96：改成走服务端 hb_invite_admin(check)，支持一次性码；
+       异步校验通过后带 __hbInvitePass 标记重新提交，本函数放行。 */
+    var inviteOkCache = {};
+    function hbRpcCheck(code, srv) {
+      if (inviteOkCache[code] === true) return Promise.resolve(true);
+      try {
+        var c = CloudStore._cfg();
+        return fetch(c.url + '/rest/v1/rpc/hb_invite_admin', {
+          method: 'POST',
+          headers: { 'apikey': c.key, 'Authorization': 'Bearer ' + c.key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ p_action: 'check', p_code: code, p_server: srv || hbServerId() })
+        }).then(function (r) { return r.json(); })
+          .then(function (j) {
+            var ok = !!(j && j.ok);
+            if (ok) inviteOkCache[code] = true;
+            return ok;
+          })
+          .catch(function () { return null; });   /* null = 网络/接口不可用，交给旧逻辑兜底 */
+      } catch (e) { return Promise.resolve(null); }
+    }
+    var inviteBusy = false;
     document.addEventListener('submit', function (e) {
       var f = e.target;
       if (!f || f.id !== 'auth-form') return;
@@ -23198,11 +23267,29 @@ document.addEventListener('click', function (e) {
         if (el) el.focus();
         return;
       }
-      if (code !== String(m.invite || '').toUpperCase()) {
-        e.preventDefault(); e.stopPropagation();
-        try { toast('邀请码不正确，请找学校负责人确认'); } catch (e2) {}
-        return;
-      }
+      /* 学校固定码 / 已校验通过的码：直接放行，注册请求里会带上去服务端消费 */
+      if (code === String(m.invite || '').toUpperCase() || window.__hbInvitePass === code) return;
+      if (inviteBusy) { e.preventDefault(); e.stopPropagation(); return; }
+      e.preventDefault(); e.stopPropagation();
+      inviteBusy = true;
+      try { toast('正在校验邀请码…'); } catch (eT) {}
+      hbRpcCheck(code).then(function (ok) {
+        inviteBusy = false;
+        if (ok === null) {
+          try { toast('邀请码校验失败，请检查网络后重试'); } catch (e2) {}
+          return;
+        }
+        if (!ok) {
+          try { toast('邀请码无效或已被使用，请向管理员再要一个'); } catch (e3) {}
+          if (el) el.focus();
+          return;
+        }
+        window.__hbInvitePass = code;
+        try {
+          if (f.requestSubmit) f.requestSubmit();
+          else f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        } catch (e4) {}
+      });
     }, true);
     /* 6) 每次渲染登录页都刷新一遍选择器状态 */
     try {
@@ -23367,7 +23454,7 @@ document.addEventListener('click', function (e) {
     var tiles = sheet.querySelectorAll('.hb86-tile');
     for (var i = tiles.length - 1; i >= 0; i--) {
       var t = tiles[i], href = t.getAttribute('href') || '', act = t.getAttribute('data-action') || '';
-      if (act === 'logout' || KEEP_TILE[href]) continue;
+      if (act === 'logout' || KEEP_TILE[href] || t.getAttribute('data-hb86') === 'codes') continue;
       t.parentNode.removeChild(t);
     }
   }
@@ -23378,6 +23465,219 @@ document.addEventListener('click', function (e) {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', all); else all();
   window.addEventListener('hashchange', function () { setTimeout(all, 30); });
   setInterval(function () { try { pruneNav(); pruneCompose(); } catch (e) {} }, 2500);
+})();
+</script>
+<script>
+/* ============================================================
+ * v9.96 一次性邀请码管理（管理员）
+ * 数据全走 Supabase RPC hb_invite_admin，前端只有 anon key，删码/写记录都在库里做
+ * ============================================================ */
+(function () {
+  if (window.__hb96Codes) return;
+  window.__hb96Codes = 1;
+
+  function tok() { try { return localStorage.getItem('forum_token') || ''; } catch (e) { return ''; } }
+  function isAdmin() {
+    try { return !!(window.session && (session.role === 'admin' || session.role === 'super')); } catch (e) { return false; }
+  }
+  function rpc(action, extra) {
+    var c = CloudStore._cfg();
+    var body = { p_action: action, p_server: (typeof hbServerId === 'function' ? hbServerId() : 'huimin') };
+    if (extra) for (var k in extra) body[k] = extra[k];
+    return fetch(c.url + '/rest/v1/rpc/hb_invite_admin', {
+      method: 'POST',
+      headers: {
+        'apikey': c.key,
+        'Authorization': 'Bearer ' + (tok() || c.key),
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); });
+  }
+  function fmt(ts) {
+    if (!ts) return '';
+    try {
+      var d = new Date(ts);
+      var p = function (n) { return (n < 10 ? '0' : '') + n; };
+      return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    } catch (e) { return String(ts); }
+  }
+  function copyText(txt) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt);
+        return true;
+      }
+    } catch (e) {}
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (e2) { return false; }
+  }
+
+  var STYLE_ID = 'hb96-codes-style';
+  function style() {
+    if (document.getElementById(STYLE_ID)) return;
+    var st = document.createElement('style');
+    st.id = STYLE_ID;
+    st.textContent = ''
+      + '#codes-panel{display:flex;flex-direction:column;gap:14px}'
+      + '.hb96-card{padding:18px 18px 16px;border-radius:16px;border:1px solid var(--line,#e6e2d9);background:#fff}'
+      + '.hb96-h{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:15px;font-weight:800;color:var(--ink,#1b2129)}'
+      + '.hb96-tip{margin:0 0 14px;font-size:12.5px;line-height:1.6;color:var(--ink-3,#8b90a0)}'
+      + '.hb96-row{display:flex;gap:8px;flex-wrap:wrap}'
+      + '.hb96-row .input{flex:1;min-width:180px}'
+      + '.hb96-code{display:flex;align-items:center;gap:10px;margin-top:12px;padding:12px 14px;border-radius:12px;'
+      + 'background:var(--surface-2,#f6f4ef);border:1px dashed var(--line,#ded9cf)}'
+      + '.hb96-code b{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:22px;letter-spacing:2px;color:var(--ink,#1b2129)}'
+      + '.hb96-item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line,#efece5)}'
+      + '.hb96-item:last-child{border-bottom:0}'
+      + '.hb96-item code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px;letter-spacing:1.5px;font-weight:700}'
+      + '.hb96-meta{flex:1;min-width:0;font-size:12px;color:var(--ink-3,#8b90a0);line-height:1.5;word-break:break-all}'
+      + '.hb96-empty{padding:8px 0;font-size:13px;color:var(--ink-3,#8b90a0)}'
+      + '.hb96-btn{font:inherit;font-size:12.5px;padding:6px 12px;border-radius:999px;border:1px solid var(--line,#ded9cf);'
+      + 'background:#fff;color:var(--ink,#1b2129);cursor:pointer}'
+      + '.hb96-btn:active{transform:scale(.97)}'
+      + '.hb96-btn.danger{color:#c0392b;border-color:#e8c4be}';
+    document.head.appendChild(st);
+  }
+
+  function shell() {
+    return ''
+      + '<div class="hb96-card">'
+      +   '<h3 class="hb96-h">🎫 生成一次性邀请码</h3>'
+      +   '<p class="hb96-tip">每个码只能注册一个人，被用掉当场失效，但会留在下面的使用记录里。</p>'
+      +   '<div class="hb96-row">'
+      +     '<input class="input" id="hb96-note" maxlength="40" placeholder="备注（给谁用，可不填）" autocomplete="off">'
+      +     '<button type="button" class="btn btn-primary" id="hb96-gen">生成</button>'
+      +   '</div>'
+      +   '<div id="hb96-new"></div>'
+      + '</div>'
+      + '<div class="hb96-card">'
+      +   '<h3 class="hb96-h">📋 还没用的码</h3>'
+      +   '<p class="hb96-tip">发一个给一个人；发多了就作废掉，别让它一直挂着。</p>'
+      +   '<div id="hb96-unused"><p class="hb96-empty">读取中…</p></div>'
+      + '</div>'
+      + '<div class="hb96-card">'
+      +   '<h3 class="hb96-h">🗂 使用记录</h3>'
+      +   '<p class="hb96-tip">最近 100 条，谁用哪个码进来的都在这里。</p>'
+      +   '<div id="hb96-logs"><p class="hb96-empty">读取中…</p></div>'
+      + '</div>';
+  }
+
+  function paint(data) {
+    var uEl = document.getElementById('hb96-unused');
+    var lEl = document.getElementById('hb96-logs');
+    if (!uEl || !lEl) return;
+    var codes = (data && data.codes) || [];
+    var logs = (data && data.logs) || [];
+    if (!codes.length) uEl.innerHTML = '<p class="hb96-empty">现在没有空闲的码，点上面「生成」。</p>';
+    else {
+      uEl.innerHTML = codes.map(function (c) {
+        return '<div class="hb96-item">'
+          + '<code>' + esc(c.code) + '</code>'
+          + '<div class="hb96-meta">' + (c.note ? esc(c.note) + ' · ' : '') + esc(c.creator || '管理员') + ' · ' + fmt(c.created_at) + '</div>'
+          + '<button type="button" class="hb96-btn" data-hb96-copy="' + esc(c.code) + '">复制</button>'
+          + '<button type="button" class="hb96-btn danger" data-hb96-revoke="' + esc(c.code) + '">作废</button>'
+          + '</div>';
+      }).join('');
+    }
+    if (!logs.length) lEl.innerHTML = '<p class="hb96-empty">还没有人用邀请码注册。</p>';
+    else {
+      lEl.innerHTML = logs.map(function (l) {
+        return '<div class="hb96-item">'
+          + '<code style="font-size:13px">' + esc(l.code) + '</code>'
+          + '<div class="hb96-meta">' + esc(l.used_name || '（无昵称）')
+          + (l.used_account ? ' · ' + esc(String(l.used_account).replace(/@phone\.(huimin|yuntan)\.(hb|local)/, '')) : '')
+          + ' · ' + fmt(l.used_at) + (l.note ? ' · ' + esc(l.note) : '') + '</div>'
+          + '</div>';
+      }).join('');
+    }
+  }
+
+  function load() {
+    rpc('list').then(function (j) {
+      if (!j || !j.ok) { paint({ codes: [], logs: [] }); return; }
+      paint(j);
+    }).catch(function () {
+      var uEl = document.getElementById('hb96-unused');
+      if (uEl) uEl.innerHTML = '<p class="hb96-empty">读取失败，检查网络后再进一次这个页面。</p>';
+    });
+  }
+
+  function fresh() {
+    return rpc('list').then(function (j) { if (j && j.ok) paint(j); }).catch(function () {});
+  }
+
+  window.renderInviteCodes = function () {
+    var box = document.getElementById('codes-panel');
+    if (!box) return;
+    style();
+    if (!window.session || !window.session.token) {
+      box.innerHTML = '<div class="hb96-card"><p class="hb96-empty">请先登录管理员账号。</p>'
+        + '<p style="margin-top:10px"><a class="btn btn-primary btn-sm" href="#/login">去登录</a></p></div>';
+      return;
+    }
+    if (!isAdmin()) {
+      box.innerHTML = '<div class="hb96-card"><h3 class="hb96-h">没有权限</h3>'
+        + '<p class="hb96-tip">邀请码管理只对本服管理员开放。要开权限，找站长把账号角色改成 admin。</p></div>';
+      return;
+    }
+    box.innerHTML = shell();
+    load();
+
+    var gen = document.getElementById('hb96-gen');
+    if (gen) gen.addEventListener('click', function () {
+      var noteEl = document.getElementById('hb96-note');
+      var note = noteEl ? noteEl.value.trim() : '';
+      gen.disabled = true;
+      var old = gen.textContent;
+      gen.textContent = '生成中…';
+      rpc('create', { p_note: note }).then(function (j) {
+        gen.disabled = false; gen.textContent = old;
+        var slot = document.getElementById('hb96-new');
+        if (j && j.ok && j.code) {
+          if (noteEl) noteEl.value = '';
+          if (slot) {
+            slot.innerHTML = '<div class="hb96-code"><b>' + esc(j.code) + '</b>'
+              + '<button type="button" class="hb96-btn" data-hb96-copy="' + esc(j.code) + '">复制</button>'
+              + '<span class="hb96-meta">把这个码发给一位同学，用掉即失效</span></div>';
+          }
+          try { copyText(j.code); toast('邀请码 ' + j.code + ' 已生成并复制'); } catch (e) {}
+          fresh();
+        } else {
+          try { toast('生成失败：' + ((j && j.reason) || '未知原因')); } catch (e2) {}
+        }
+      }).catch(function () {
+        gen.disabled = false; gen.textContent = old;
+        try { toast('生成失败，检查网络'); } catch (e3) {}
+      });
+    });
+
+    box.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-hb96-copy],[data-hb96-revoke]') : null;
+      if (!b) return;
+      var cp = b.getAttribute('data-hb96-copy');
+      if (cp) {
+        try { toast(copyText(cp) ? '已复制 ' + cp : '复制失败，请手动选中'); } catch (e4) {}
+        return;
+      }
+      var rv = b.getAttribute('data-hb96-revoke');
+      if (rv) {
+        if (!window.confirm('作废邀请码 ' + rv + '？作废后这个码不能再用。')) return;
+        rpc('revoke', { p_code: rv }).then(function (j) {
+          try { toast(j && j.ok ? '已作废 ' + rv : '作废失败'); } catch (e5) {}
+          fresh();
+          var slot = document.getElementById('hb96-new');
+          if (slot) slot.innerHTML = '';
+        }).catch(function () {});
+      }
+    });
+  };
 })();
 </script>
 </body>
