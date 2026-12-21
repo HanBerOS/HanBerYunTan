@@ -213,7 +213,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.102';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.103';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -23304,6 +23304,38 @@ document.addEventListener('click', function (e) {
        v9.96：改成走服务端 hb_invite_admin(check)，支持一次性码；
        异步校验通过后带 __hbInvitePass 标记重新提交，本函数放行。 */
     var inviteOkCache = {};
+    /* v9.103：邀请码绑定了账号ID → 注册时昵称锁定为该账号ID，不许改 */
+    function hbLockUserByInvite(acc) {
+      try {
+        var u = document.getElementById('au-username');
+        var hint = document.getElementById('hb-acc-hint');
+        var row = document.getElementById('row-username');
+        if (!u) return;
+        acc = String(acc || '').trim();
+        if (acc) {
+          u.value = acc;
+          u.readOnly = true;
+          u.style.opacity = '0.75';
+          u.style.cursor = 'not-allowed';
+          u.placeholder = '本码绑定的账号ID（不可改）';
+          if (row) row.style.display = '';
+          if (!hint) {
+            hint = document.createElement('p');
+            hint.id = 'hb-acc-hint';
+            hint.style.cssText = 'margin:6px 0 0;font-size:11.5px;line-height:1.5;color:var(--ink-3,#8b90a0)';
+            var inv = document.getElementById('row-invite');
+            if (inv && inv.parentNode) inv.parentNode.insertBefore(hint, inv.nextSibling);
+          }
+          hint.textContent = '这个邀请码绑定账号ID「' + acc + '」，注册后就是你的账号ID，不能改。';
+        } else {
+          u.readOnly = false;
+          u.style.opacity = '';
+          u.style.cursor = '';
+          u.placeholder = '不填则用手机号/邮箱前缀';
+          if (hint) hint.textContent = '';
+        }
+      } catch (e) {}
+    }
     function hbRpcCheck(code, srv) {
       if (inviteOkCache[code] === true) return Promise.resolve(true);
       try {
@@ -23315,7 +23347,13 @@ document.addEventListener('click', function (e) {
         }).then(function (r) { return r.json(); })
           .then(function (j) {
             var ok = !!(j && j.ok);
-            if (ok) inviteOkCache[code] = true;
+            if (ok) {
+              inviteOkCache[code] = true;
+              /* v9.103：码上规定的账号ID，收到就锁死用户名 */
+              window.__hbInviteAcc = String((j && j.account_id) || '');
+              window.__hbInviteNote = String((j && j.note) || '');
+              hbLockUserByInvite(window.__hbInviteAcc);
+            }
             return ok;
           })
           .catch(function () { return null; });   /* null = 网络/接口不可用，交给旧逻辑兜底 */
@@ -23354,10 +23392,31 @@ document.addEventListener('click', function (e) {
           return;
         }
         window.__hbInvitePass = code;
+        /* v9.103：锁定账号ID后再真正提交 */
+        try { hbLockUserByInvite(window.__hbInviteAcc); } catch (eL) {}
         try {
           if (f.requestSubmit) f.requestSubmit();
           else f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         } catch (e4) {}
+      });
+    }, true);
+    /* 5.5) 输完邀请码就预检一次（不用等提交），顺带把账号ID 显示出来 */
+    document.addEventListener('blur', function (e) {
+      var el = e.target;
+      if (!el || el.id !== 'au-invite') return;
+      var m = hbServerMeta();
+      if (!m.inviteOnly) return;
+      var code = String(el.value || '').trim().toUpperCase();
+      if (!code || code.length < 4) return;
+      hbRpcCheck(code).then(function (ok) {
+        if (ok === null) return;
+        if (!ok) {
+          try { toast('邀请码无效或已被使用，请向管理员再要一个'); } catch (e1) {}
+          return;
+        }
+        if (window.__hbInviteAcc) {
+          try { toast('这个码绑定账号ID「' + window.__hbInviteAcc + '」'); } catch (e2) {}
+        }
       });
     }, true);
     /* 6) 每次渲染登录页都刷新一遍选择器状态 */
@@ -23578,15 +23637,15 @@ document.addEventListener('click', function (e) {
       if (r.used_by) who = '<a href="#/user?id=' + esc(r.used_by) + '">' + who + '</a>';
       return '<div class="hb96-item" data-hb96-item="' + esc(r.code) + '">'
         + '<code style="font-size:13px">' + esc(r.code) + '</code>'
-        + '<div class="hb96-meta">' + who
+        + '<div class="hb96-meta">' + (r.account_id ? '账号ID <b>' + esc(r.account_id) + '</b> · ' : '') + who
         + (r.used_account ? ' · ' + esc(cleanAcc(r.used_account)) : '')
         + ' · ' + fmt(r.used_at)
         + (r.note ? ' · ' + esc(r.note) : ' · （无备注）') + '</div>'
-        + '<button type="button" class="hb96-btn" data-hb96-note="' + esc(r.code) + '" data-hb96-cur="' + esc(r.note || '') + '">改备注</button>'
+        + '<button type="button" class="hb96-btn" data-hb96-note="' + esc(r.code) + '" data-hb96-acc="' + esc(r.account_id || '') + '" data-hb96-cur="' + esc(r.note || '') + '">改备注</button>'
         + '</div>';
     }).join('');
   }
-  function openNoteEditor(itemEl, code, cur) {
+  function openNoteEditor(itemEl, code, cur, acc) {
     if (!itemEl) return;
     var old = itemEl.parentNode ? itemEl.parentNode.querySelector('.hb96-note-edit') : null;
     if (old) old.remove();
@@ -23594,7 +23653,7 @@ document.addEventListener('click', function (e) {
     box.className = 'hb96-row hb96-note-edit';
     box.style.cssText = 'margin:2px 0 10px;align-items:center';
     box.innerHTML = '<input class="input" maxlength="40" placeholder="备注，例如：三班 张同学" value="' + esc(cur || '') + '" style="flex:1;min-width:140px">'
-      + '<button type="button" class="btn btn-primary btn-sm" data-hb96-note-save="' + esc(code) + '">保存</button>'
+      + '<button type="button" class="btn btn-primary btn-sm" data-hb96-note-save="' + esc(code) + '" data-hb96-acc-save="' + esc(acc || '') + '">保存</button>'
       + '<button type="button" class="hb96-btn" data-hb96-note-cancel="1">取消</button>';
     itemEl.insertAdjacentElement('afterend', box);
     var inp = box.querySelector('input');
@@ -23657,32 +23716,35 @@ document.addEventListener('click', function (e) {
     return ''
       + '<div class="hb96-card">'
       +   '<h3 class="hb96-h">🎫 生成一次性邀请码</h3>'
-      +   '<p class="hb96-tip">每个码只能注册一个人，被用掉当场失效，但会留在下面的使用记录里。</p>'
+      +   '<p class="hb96-tip">一个码只认一个<b>账号ID</b>：码发给谁，谁注册后的账号ID 就是它，昵称也锁定成它。</p>'
       +   '<div class="hb96-row">'
       +     '<input class="input" id="hb96-custom" maxlength="16" placeholder="自定义码（可不填，4–16 位字母数字）" autocomplete="off" spellcheck="false">'
       +   '</div>'
       +   '<div class="hb96-row" style="margin-top:8px">'
-      +     '<input class="input" id="hb96-note" maxlength="40" placeholder="备注（给谁用，可不填）" autocomplete="off">'
+      +     '<input class="input" id="hb96-acc" maxlength="20" placeholder="账号ID（必填，3–20 位字母/数字/_，如 2026A01）" autocomplete="off" spellcheck="false">'
+      +   '</div>'
+      +   '<div class="hb96-row" style="margin-top:8px">'
+      +     '<input class="input" id="hb96-note" maxlength="40" placeholder="给这个账号ID的备注（如 三班 张同学）" autocomplete="off">'
       +     '<button type="button" class="btn btn-primary" id="hb96-gen">生成</button>'
       +   '</div>'
-      +   '<p class="hb96-tip" style="margin:10px 0 0">留空就是随机 8 位；自己填的话只认字母和数字，像「12BAN3」「VIP2027」，同一个码不能用第二次。</p>'
+      +   '<p class="hb96-tip" style="margin:10px 0 0">码留空就是随机 8 位；账号ID 一个只能发一个码，用掉之后这个码自动注销，只在下面留一条记录。备注跟着账号ID走，以后随时能改。</p>'
       +   '<div id="hb96-new"></div>'
       + '</div>'
       + '<div class="hb96-card">'
       +   '<h3 class="hb96-h">📋 还没用的码</h3>'
-      +   '<p class="hb96-tip">发一个给一个人；发多了就作废掉，别让它一直挂着。</p>'
+      +   '<p class="hb96-tip">每行左边是账号ID，右边是码；发错人或发多了就作废掉。</p>'
       +   '<div id="hb96-unused"><p class="hb96-empty">读取中…</p></div>'
       + '</div>'
       + '<div class="hb96-card">'
       +   '<h3 class="hb96-h">🗂 使用记录</h3>'
-      +   '<p class="hb96-tip">最近 100 条，谁用哪个码进来的都在这里。备注忘了写给谁，点「改备注」就能补。</p>'
+      +   '<p class="hb96-tip">最近 100 条，谁用哪个码进来的都在这里；备注忘了写给谁，点「改备注」就能补。</p>'
       +   '<div id="hb96-logs"><p class="hb96-empty">读取中…</p></div>'
       + '</div>'
       + '<div class="hb96-card">'
-      +   '<h3 class="hb96-h">🔍 按邀请码 / 备注找账号</h3>'
-      +   '<p class="hb96-tip">码、备注、昵称、账号，输入任意片段都能搜到对应用户。</p>'
+      +   '<h3 class="hb96-h">🔍 按账号ID / 备注 / 邀请码找账号</h3>'
+      +   '<p class="hb96-tip">账号ID、备注、码、昵称、手机号，输入任意片段都能搜到对应用户。</p>'
       +   '<div class="hb96-row">'
-      +     '<input class="input" id="hb96-q" maxlength="40" placeholder="例如 TEST2026 / 三班 / 13800000000" autocomplete="off">'
+      +     '<input class="input" id="hb96-q" maxlength="40" placeholder="例如 2026A01 / 三班 / 13800000000" autocomplete="off">'
       +     '<button type="button" class="btn btn-primary" id="hb96-find">搜索</button>'
       +   '</div>'
       +   '<div id="hb96-found"></div>'
@@ -23700,7 +23762,9 @@ document.addEventListener('click', function (e) {
       uEl.innerHTML = codes.map(function (c) {
         return '<div class="hb96-item">'
           + '<code>' + esc(c.code) + '</code>'
-          + '<div class="hb96-meta">' + (c.note ? esc(c.note) + ' · ' : '') + esc(c.creator || '管理员') + ' · ' + fmt(c.created_at) + '</div>'
+          + '<div class="hb96-meta">' + (c.account_id ? '账号ID <b>' + esc(c.account_id) + '</b>' : '（旧码·未绑账号ID）')
+          + (c.note ? ' · ' + esc(c.note) : '')
+          + ' · ' + esc(c.creator || '管理员') + ' · ' + fmt(c.created_at) + '</div>'
           + '<button type="button" class="hb96-btn" data-hb96-copy="' + esc(c.code) + '">复制</button>'
           + '<button type="button" class="hb96-btn danger" data-hb96-revoke="' + esc(c.code) + '">作废</button>'
           + '</div>';
@@ -23713,10 +23777,11 @@ document.addEventListener('click', function (e) {
         if (l.used_by) who = '<a href="#/user?id=' + esc(l.used_by) + '">' + who + '</a>';
         return '<div class="hb96-item" data-hb96-item="' + esc(l.code) + '">'
           + '<code style="font-size:13px">' + esc(l.code) + '</code>'
-          + '<div class="hb96-meta">' + who
+          + '<div class="hb96-meta">' + (l.account_id ? '账号ID <b>' + esc(l.account_id) + '</b> · ' : '')
+          + who
           + (l.used_account ? ' · ' + esc(cleanAcc(l.used_account)) : '')
           + ' · ' + fmt(l.used_at) + (l.note ? ' · ' + esc(l.note) : '') + '</div>'
-          + '<button type="button" class="hb96-btn" data-hb96-note="' + esc(l.code) + '" data-hb96-cur="' + esc(l.note || '') + '">改备注</button>'
+          + '<button type="button" class="hb96-btn" data-hb96-note="' + esc(l.code) + '" data-hb96-acc="' + esc(l.account_id || '') + '" data-hb96-cur="' + esc(l.note || '') + '">改备注</button>'
           + '</div>';
       }).join('');
     }
@@ -23775,6 +23840,19 @@ document.addEventListener('click', function (e) {
     if (gen) gen.addEventListener('click', function () {
       var noteEl = document.getElementById('hb96-note');
       var note = noteEl ? noteEl.value.trim() : '';
+      var accEl = document.getElementById('hb96-acc');
+      var acc = accEl ? accEl.value.trim() : '';
+      if (accEl) accEl.value = acc;   /* 不回大写：账号ID 保留大小写 */
+      if (!acc) {
+        try { toast('先填这个码要绑定的账号ID（3–20 位字母/数字/下划线）'); } catch (eA0) {}
+        if (accEl) accEl.focus();
+        return;
+      }
+      if (!/^[A-Za-z0-9_-]{3,20}$/.test(acc)) {
+        try { toast('账号ID 只能字母、数字、下划线或短横线，3–20 位'); } catch (eA1) {}
+        if (accEl) accEl.focus();
+        return;
+      }
       var cusEl = document.getElementById('hb96-custom');
       var cus = cusEl ? cusEl.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
       if (cusEl && cusEl.value.trim() && cus !== cusEl.value.trim().toUpperCase()) {
@@ -23787,18 +23865,19 @@ document.addEventListener('click', function (e) {
       gen.disabled = true;
       var old = gen.textContent;
       gen.textContent = '生成中…';
-      rpc('create', { p_code: cus || null, p_note: note }).then(function (j) {
+      rpc('create', { p_code: cus || null, p_note: note, p_account: acc }).then(function (j) {
         gen.disabled = false; gen.textContent = old;
         var slot = document.getElementById('hb96-new');
         if (j && j.ok && j.code) {
           if (noteEl) noteEl.value = '';
           if (cusEl) cusEl.value = '';
+          if (accEl) accEl.value = '';
           if (slot) {
             slot.innerHTML = '<div class="hb96-code"><b>' + esc(j.code) + '</b>'
               + '<button type="button" class="hb96-btn" data-hb96-copy="' + esc(j.code) + '">复制</button>'
-              + '<span class="hb96-meta">把这个码发给一位同学，用掉即失效</span></div>';
+              + '<span class="hb96-meta">账号ID <b>' + esc(j.account_id || acc) + '</b> · 发给本人，用掉即注销</span></div>';
           }
-          try { copyText(j.code); toast('邀请码 ' + j.code + ' 已生成并复制'); } catch (e) {}
+          try { copyText(j.code); toast('已生成 ' + j.code + '（账号ID ' + (j.account_id || acc) + '），码已复制'); } catch (e) {}
           fresh();
         } else {
           var why = {
@@ -23806,7 +23885,12 @@ document.addEventListener('click', function (e) {
             exists: '这个码已经被占用了，换一个',
             used_before: '这个码以前用过，记录会打架，换一个',
             reserved: '这是学校固定码，不能拿来当自定义码',
-            forbidden: '当前账号没有管理员权限'
+            forbidden: '当前账号没有管理员权限',
+            need_account: '账号ID 不能空',
+            bad_account: '账号ID 只能字母/数字/_/-，3–20 位',
+            id_taken: '这个账号ID 已经有人在用了（注册过），换一个',
+            account_exists: '这个账号ID 已经有没用的码了，先把那个码作废再发',
+            account_used: '这个账号ID 以前发过码并被用掉了，一个账号ID 只发一次'
           }[(j && j.reason) || ''] || ((j && j.reason) || '未知原因');
           try { toast('生成失败：' + why); } catch (e2) {}
         }
@@ -23848,7 +23932,7 @@ document.addEventListener('click', function (e) {
       }
       var noteCode = b.getAttribute('data-hb96-note');
       if (noteCode) {
-        openNoteEditor(b.closest ? b.closest('.hb96-item') : null, noteCode, b.getAttribute('data-hb96-cur') || '');
+        openNoteEditor(b.closest ? b.closest('.hb96-item') : null, noteCode, b.getAttribute('data-hb96-cur') || '', b.getAttribute('data-hb96-acc') || '');
         return;
       }
       var noteSave = b.getAttribute('data-hb96-note-save');
@@ -23856,8 +23940,9 @@ document.addEventListener('click', function (e) {
         var ed = b.closest ? b.closest('.hb96-note-edit') : null;
         var inp = ed ? ed.querySelector('input') : null;
         var val = inp ? inp.value.trim() : '';
+        var accSave = b.getAttribute('data-hb96-acc-save') || '';
         b.disabled = true;
-        rpc('note', { p_code: noteSave, p_note: val }).then(function (j) {
+        rpc('note', accSave ? { p_account: accSave, p_note: val } : { p_code: noteSave, p_note: val }).then(function (j) {
           b.disabled = false;
           try { toast(j && j.ok ? ('备注已更新：' + (val || '（空）')) : '改备注失败'); } catch (eN) {}
           if (ed) ed.remove();
