@@ -17,6 +17,8 @@
 <link rel="preconnect" href="https://miaoda.feishu.cn" crossorigin>
 <link rel="preconnect" href="https://lafqkleljkmaaiqaxlzy.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://lafqkleljkmaaiqaxlzy.supabase.co">
+<link rel="preconnect" href="https://ztmsbsykzciwzfcpwnut.supabase.co" crossorigin>
+<link rel="dns-prefetch" href="https://ztmsbsykzciwzfcpwnut.supabase.co">
 <title>云坛</title>
 <script>
 /* v8.22 调试日志开关：默认静默，控制台执行 HB_DEBUG=true 才输出 */
@@ -211,7 +213,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.100';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.101';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -5714,6 +5716,21 @@ var SUPABASE_URL = 'https://lafqkleljkmaaiqaxlzy.supabase.co';
 /* anon key 混淆存储：运行时解码，避免源码里直接出现完整密钥字符串 */
 var _K = ['Zzlf8Ze1ytjIH6dGT9I6A_7WEbFVZjMEt6a0K7XJwds', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxhZnFrbGVsamttYWFpcWF4bHp5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzNzYzOTUsImV4cCI6MjEwNDk1MjM5NX0'];
 var SUPABASE_ANON_KEY = _K[1] + '.' + _K[0];
+
+/* ===== v9.101 双库（物理隔离）：每个服务器连自己的 Supabase 项目 ===== */
+var HB_DB = {
+  main:   { url: 'https://lafqkleljkmaaiqaxlzy.supabase.co', key: SUPABASE_ANON_KEY },
+  huimin: { url: 'https://ztmsbsykzciwzfcpwnut.supabase.co', key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inp0bXNic3lremNpd3pmY3B3bnV0Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5Nzg0NzQ0OSwiZXhwIjoyMTEzNDIzNDQ5fQ.GR0ZsJOMqU-aIQgIqXlgMVsJcejoSkLs0y9-WeJCEeg" }
+};
+function hbCurServer() {
+  var s = ''; try { s = localStorage.getItem('hb_server') || ''; } catch (e) {}
+  return HB_DB[s] ? s : 'main';
+}
+function hbDb() { return HB_DB[hbCurServer()]; }
+/* 令牌按服务器隔离：主服沿用旧键名，老用户不掉登录 */
+function hbTokenKey()   { var s = hbCurServer(); return s === 'main' ? 'forum_token'   : 'forum_token@' + s; }
+function hbRefreshKey() { var s = hbCurServer(); return s === 'main' ? 'forum_refresh' : 'forum_refresh@' + s; }
+
 var ADMIN_PHONE = '19228226722';
 var ROLES = { SUPER: 'super', ADMIN: 'admin', USER: 'user' };
 
@@ -6858,8 +6875,13 @@ function toast(msg) {
  * 配置
  * ============================================================ */
 function getConfig() {
-  try { var c = JSON.parse(localStorage.getItem('forum_cfg') || '{}'); return { url: c.url || SUPABASE_URL, key: c.key || SUPABASE_ANON_KEY }; }
-  catch (e) { return { url: SUPABASE_URL, key: SUPABASE_ANON_KEY }; }
+  var _d = hbDb();
+  try {
+    var c = JSON.parse(localStorage.getItem('forum_cfg') || '{}');
+    /* 调试用 forum_cfg 只对主服生效，避免把惠民特区指到别的库 */
+    if (hbCurServer() === 'main' && c && c.url) return { url: c.url, key: c.key || _d.key };
+    return { url: _d.url, key: _d.key };
+  } catch (e) { return { url: _d.url, key: _d.key }; }
 }
 function saveConfig(cfg) { localStorage.setItem('forum_cfg', JSON.stringify(cfg)); }
 function clearConfig() { localStorage.removeItem('forum_cfg'); }
@@ -7274,10 +7296,10 @@ var CloudStore = {
 
   restoreSession: function () {
     var self = this;
-    var token = localStorage.getItem('forum_token');
+    var token = localStorage.getItem(hbTokenKey());
     if (!token) return Promise.resolve(null);
     var c = this._cfg();
-    var rTok = localStorage.getItem('forum_refresh') || '';
+    var rTok = localStorage.getItem(hbRefreshKey()) || '';
     var attempt = function (tok, rtk, deep) {
       return self._fetch(c.url + '/auth/v1/user', { headers: { 'apikey': c.key, 'Authorization': 'Bearer ' + tok } })
         .then(function (res) {
@@ -7322,8 +7344,8 @@ var CloudStore = {
     if (session && session.token) {
       this._fetch(c.url + '/auth/v1/logout', { method: 'POST', headers: { 'apikey': c.key, 'Authorization': 'Bearer ' + session.token } }).catch(function () {});
     }
-    localStorage.removeItem('forum_token');
-    localStorage.removeItem('forum_refresh');
+    localStorage.removeItem(hbTokenKey());
+    localStorage.removeItem(hbRefreshKey());
     session = null;
     try { hbDropUserCaches(); window._HB_REFRESH_P = null; window._HB_CACHE_TOKEN = ''; } catch (e) {}
   },
@@ -7332,7 +7354,7 @@ var CloudStore = {
   refreshToken: function (rt) {
     var self = this;
     var c = this._cfg();
-    var tok = rt || (session && session.refreshToken) || localStorage.getItem('forum_refresh');
+    var tok = rt || (session && session.refreshToken) || localStorage.getItem(hbRefreshKey());
     if (!tok) return Promise.resolve(null);
     /* v9.33 单飞：Supabase 的 refresh_token 是「用过即换」的轮换制。
        首屏同时撞上多个 401 时会并发发好几发 refresh，第一发换走了旧 token，
@@ -7356,19 +7378,19 @@ var CloudStore = {
         if (_transportOnly) return null;
         /* 也可能是「别人已经换过了」：本地 refresh_token 已经不是我这发用的那枚 → 说明并发里另一发成功，
            直接沿用它换来的新 token，绝不清会话。 */
-        var _curRT = localStorage.getItem('forum_refresh') || '';
-        var _curTok = localStorage.getItem('forum_token') || '';
+        var _curRT = localStorage.getItem(hbRefreshKey()) || '';
+        var _curTok = localStorage.getItem(hbTokenKey()) || '';
         if (_curRT && _curRT !== tok && _curTok) return _curTok;
-        localStorage.removeItem('forum_token');
-        localStorage.removeItem('forum_refresh');
+        localStorage.removeItem(hbTokenKey());
+        localStorage.removeItem(hbRefreshKey());
         if (session && !session._refreshing) { session = null; }
         return null;
       }
       var nt = r.data.access_token;
       var nrt = r.data.refresh_token || tok;
       if (session) { session.token = nt; session.refreshToken = nrt; }
-      localStorage.setItem('forum_token', nt);
-      localStorage.setItem('forum_refresh', nrt);
+      localStorage.setItem(hbTokenKey(), nt);
+      localStorage.setItem(hbRefreshKey(), nrt);
       /* v9.33：token 过期那一小段时间里，先到的请求已经拿到 401 并把「空结果」写进了
          _HB_ONCE / _HB_CACHE（通知 20s、私信 15s、任务 30s…）。换到新 token 后如果还留着这些空缓存，
          用户会看到「明明登录着，通知/私信却是空的」最多 30 秒。换 token 成功即丢弃一次用户缓存，
@@ -7473,9 +7495,9 @@ var CloudStore = {
         /* 用新token刷新session */
         if (newToken) {
           session.token = newToken;
-          localStorage.setItem('forum_token', newToken);
+          localStorage.setItem(hbTokenKey(), newToken);
           var nrt = r.data.refresh_token || (r.data.session && r.data.session.refresh_token);
-          if (nrt) { session.refreshToken = nrt; localStorage.setItem('forum_refresh', nrt); }
+          if (nrt) { session.refreshToken = nrt; localStorage.setItem(hbRefreshKey(), nrt); }
         }
         return true;
       });
@@ -8906,7 +8928,7 @@ function hbSetServer(id) {
           var c = CloudStore._cfg();
           fetch(c.url + '/rest/v1/posts?id=eq.' + encodeURIComponent(pid), {
             method: 'PATCH',
-            headers: { 'apikey': c.key, 'Authorization': 'Bearer ' + (localStorage.getItem('forum_token') || ''), 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
+            headers: { 'apikey': c.key, 'Authorization': 'Bearer ' + (localStorage.getItem(hbTokenKey()) || ''), 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
             body: JSON.stringify({ server: sid })
           }).catch(function () {});
         } catch (e) {}
@@ -8941,8 +8963,8 @@ function setSession(s) {
   session = s;
   try { hbGateSafetyPanel(); hbLoadBadWords(); } catch (e) {}
   if (s) {
-    localStorage.setItem('forum_token', s.token);
-    if (s.refreshToken) localStorage.setItem('forum_refresh', s.refreshToken);
+    localStorage.setItem(hbTokenKey(), s.token);
+    if (s.refreshToken) localStorage.setItem(hbRefreshKey(), s.refreshToken);
     try { localStorage.setItem('yuntan_session', JSON.stringify({ username: s.username || '', id: s.id || '', avatar: s.avatar_url || '' })); } catch (e) {}
   }
 }
@@ -23191,10 +23213,10 @@ document.addEventListener('click', function (e) {
     if (id === hbServerId()) return;
     hbSetServer(id);
     var hasSession = false;
-    try { hasSession = !!(localStorage.getItem('forum_token')); } catch (e) {}
+    try { hasSession = !!(localStorage.getItem(hbTokenKey())); } catch (e) {}
     if (hasSession) {
       try { CloudStore.logout(); } catch (e) {}
-      try { localStorage.removeItem('forum_token'); localStorage.removeItem('forum_refresh'); } catch (e) {}
+      try { localStorage.removeItem(hbTokenKey()); localStorage.removeItem(hbRefreshKey()); } catch (e) {}
     }
     try { location.hash = '#/login'; } catch (e) {}
     location.reload();
@@ -23343,7 +23365,7 @@ document.addEventListener('click', function (e) {
     if (hbServerId() !== 'main') {
       setTimeout(function () {
         try {
-          var tok = localStorage.getItem('forum_token');
+          var tok = localStorage.getItem(hbTokenKey());
           if (!tok) return;
           var c = CloudStore._cfg();
           fetch(c.url + '/auth/v1/user', { headers: { apikey: c.key, Authorization: 'Bearer ' + tok } })
@@ -23370,7 +23392,7 @@ document.addEventListener('click', function (e) {
     var pend = null;
     try { pend = JSON.parse(localStorage.getItem('hb_pending_stamp') || 'null'); } catch (e) { return; }
     if (!pend || !pend.id) return;
-    var tok = localStorage.getItem('forum_token');
+    var tok = localStorage.getItem(hbTokenKey());
     if (!tok) return;
     var c;
     try { c = CloudStore._cfg(); } catch (e2) { return; }
@@ -23515,7 +23537,7 @@ document.addEventListener('click', function (e) {
   if (window.__hb96Codes) return;
   window.__hb96Codes = 1;
 
-  function tok() { try { return localStorage.getItem('forum_token') || ''; } catch (e) { return ''; } }
+  function tok() { try { return localStorage.getItem(hbTokenKey()) || ''; } catch (e) { return ''; } }
   function isAdmin() {
     try { return !!(window.session && (session.role === 'admin' || session.role === 'super')); } catch (e) { return false; }
   }
@@ -23672,7 +23694,7 @@ document.addEventListener('click', function (e) {
     if (!window.session || !window.session.token) {
       /* 冷启动直接打开 #/codes 时，restoreSession 还没跑完：有 token 就先等情况，别误报「请先登录」 */
       var hasTok = false;
-      try { hasTok = !!localStorage.getItem('forum_token'); } catch (eT) {}
+      try { hasTok = !!localStorage.getItem(hbTokenKey()); } catch (eT) {}
       if (hasTok && (box.__hb96Try || 0) < 12) {
         box.__hb96Try = (box.__hb96Try || 0) + 1;
         box.innerHTML = '<div class="hb96-card"><p class="hb96-empty">正在恢复登录…</p></div>';
