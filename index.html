@@ -213,7 +213,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.101';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.102';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -23563,6 +23563,43 @@ document.addEventListener('click', function (e) {
       body: JSON.stringify(body)
     }).then(function (r) { return r.json(); });
   }
+  function cleanAcc(a) {
+    return String(a == null ? '' : a).replace(/@phone\.(huimin|yuntan|main)\.(hb|local)$/i, '');
+  }
+  function renderFound(rows) {
+    var el = document.getElementById('hb96-found');
+    if (!el) return;
+    if (!rows || !rows.length) {
+      el.innerHTML = '<p class="hb96-empty">没搜到。换个关键词试试；也可能这个码还没被用掉。</p>';
+      return;
+    }
+    el.innerHTML = rows.map(function (r) {
+      var who = esc(r.used_name || '（无昵称）');
+      if (r.used_by) who = '<a href="#/user?id=' + esc(r.used_by) + '">' + who + '</a>';
+      return '<div class="hb96-item" data-hb96-item="' + esc(r.code) + '">'
+        + '<code style="font-size:13px">' + esc(r.code) + '</code>'
+        + '<div class="hb96-meta">' + who
+        + (r.used_account ? ' · ' + esc(cleanAcc(r.used_account)) : '')
+        + ' · ' + fmt(r.used_at)
+        + (r.note ? ' · ' + esc(r.note) : ' · （无备注）') + '</div>'
+        + '<button type="button" class="hb96-btn" data-hb96-note="' + esc(r.code) + '" data-hb96-cur="' + esc(r.note || '') + '">改备注</button>'
+        + '</div>';
+    }).join('');
+  }
+  function openNoteEditor(itemEl, code, cur) {
+    if (!itemEl) return;
+    var old = itemEl.parentNode ? itemEl.parentNode.querySelector('.hb96-note-edit') : null;
+    if (old) old.remove();
+    var box = document.createElement('div');
+    box.className = 'hb96-row hb96-note-edit';
+    box.style.cssText = 'margin:2px 0 10px;align-items:center';
+    box.innerHTML = '<input class="input" maxlength="40" placeholder="备注，例如：三班 张同学" value="' + esc(cur || '') + '" style="flex:1;min-width:140px">'
+      + '<button type="button" class="btn btn-primary btn-sm" data-hb96-note-save="' + esc(code) + '">保存</button>'
+      + '<button type="button" class="hb96-btn" data-hb96-note-cancel="1">取消</button>';
+    itemEl.insertAdjacentElement('afterend', box);
+    var inp = box.querySelector('input');
+    if (inp) setTimeout(function () { try { inp.focus(); } catch (e) {} }, 0);
+  }
   function fmt(ts) {
     if (!ts) return '';
     try {
@@ -23638,8 +23675,17 @@ document.addEventListener('click', function (e) {
       + '</div>'
       + '<div class="hb96-card">'
       +   '<h3 class="hb96-h">🗂 使用记录</h3>'
-      +   '<p class="hb96-tip">最近 100 条，谁用哪个码进来的都在这里。</p>'
+      +   '<p class="hb96-tip">最近 100 条，谁用哪个码进来的都在这里。备注忘了写给谁，点「改备注」就能补。</p>'
       +   '<div id="hb96-logs"><p class="hb96-empty">读取中…</p></div>'
+      + '</div>'
+      + '<div class="hb96-card">'
+      +   '<h3 class="hb96-h">🔍 按邀请码 / 备注找账号</h3>'
+      +   '<p class="hb96-tip">码、备注、昵称、账号，输入任意片段都能搜到对应用户。</p>'
+      +   '<div class="hb96-row">'
+      +     '<input class="input" id="hb96-q" maxlength="40" placeholder="例如 TEST2026 / 三班 / 13800000000" autocomplete="off">'
+      +     '<button type="button" class="btn btn-primary" id="hb96-find">搜索</button>'
+      +   '</div>'
+      +   '<div id="hb96-found"></div>'
       + '</div>';
   }
 
@@ -23663,11 +23709,14 @@ document.addEventListener('click', function (e) {
     if (!logs.length) lEl.innerHTML = '<p class="hb96-empty">还没有人用邀请码注册。</p>';
     else {
       lEl.innerHTML = logs.map(function (l) {
-        return '<div class="hb96-item">'
+        var who = esc(l.used_name || '（无昵称）');
+        if (l.used_by) who = '<a href="#/user?id=' + esc(l.used_by) + '">' + who + '</a>';
+        return '<div class="hb96-item" data-hb96-item="' + esc(l.code) + '">'
           + '<code style="font-size:13px">' + esc(l.code) + '</code>'
-          + '<div class="hb96-meta">' + esc(l.used_name || '（无昵称）')
-          + (l.used_account ? ' · ' + esc(String(l.used_account).replace(/@phone\.(huimin|yuntan)\.(hb|local)/, '')) : '')
+          + '<div class="hb96-meta">' + who
+          + (l.used_account ? ' · ' + esc(cleanAcc(l.used_account)) : '')
           + ' · ' + fmt(l.used_at) + (l.note ? ' · ' + esc(l.note) : '') + '</div>'
+          + '<button type="button" class="hb96-btn" data-hb96-note="' + esc(l.code) + '" data-hb96-cur="' + esc(l.note || '') + '">改备注</button>'
           + '</div>';
       }).join('');
     }
@@ -23767,11 +23816,57 @@ document.addEventListener('click', function (e) {
       });
     });
 
+    var findBtn = document.getElementById('hb96-find');
+    var qEl = document.getElementById('hb96-q');
+    var doFind = function () {
+      var q = qEl ? qEl.value.trim() : '';
+      var el = document.getElementById('hb96-found');
+      if (!q) { if (el) el.innerHTML = '<p class="hb96-empty">输入点关键词再搜。</p>'; return; }
+      if (el) el.innerHTML = '<p class="hb96-empty">搜索中…</p>';
+      rpc('find', { p_q: q }).then(function (j) {
+        if (!j || !j.ok) {
+          if (el) el.innerHTML = '<p class="hb96-empty">搜索失败：' + ((j && j.reason) || '未知原因') + '</p>';
+          return;
+        }
+        renderFound(j.rows || []);
+      }).catch(function () {
+        if (el) el.innerHTML = '<p class="hb96-empty">搜索失败，检查网络后再试。</p>';
+      });
+    };
+    if (findBtn) findBtn.addEventListener('click', doFind);
+    if (qEl) qEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); doFind(); } });
+
     if (box.__hb96Bound) return;
     box.__hb96Bound = 1;
     box.addEventListener('click', function (e) {
-      var b = e.target && e.target.closest ? e.target.closest('[data-hb96-copy],[data-hb96-revoke]') : null;
+      var b = e.target && e.target.closest ? e.target.closest('[data-hb96-copy],[data-hb96-revoke],[data-hb96-note],[data-hb96-note-save],[data-hb96-note-cancel]') : null;
       if (!b) return;
+      if (b.hasAttribute('data-hb96-note-cancel')) {
+        var ed0 = b.closest ? b.closest('.hb96-note-edit') : null;
+        if (ed0) ed0.remove();
+        return;
+      }
+      var noteCode = b.getAttribute('data-hb96-note');
+      if (noteCode) {
+        openNoteEditor(b.closest ? b.closest('.hb96-item') : null, noteCode, b.getAttribute('data-hb96-cur') || '');
+        return;
+      }
+      var noteSave = b.getAttribute('data-hb96-note-save');
+      if (noteSave) {
+        var ed = b.closest ? b.closest('.hb96-note-edit') : null;
+        var inp = ed ? ed.querySelector('input') : null;
+        var val = inp ? inp.value.trim() : '';
+        b.disabled = true;
+        rpc('note', { p_code: noteSave, p_note: val }).then(function (j) {
+          b.disabled = false;
+          try { toast(j && j.ok ? ('备注已更新：' + (val || '（空）')) : '改备注失败'); } catch (eN) {}
+          if (ed) ed.remove();
+          fresh();
+          var qEl2 = document.getElementById('hb96-q');
+          if (qEl2 && qEl2.value.trim()) setTimeout(function () { var fb = document.getElementById('hb96-find'); if (fb) fb.click(); }, 300);
+        }).catch(function () { b.disabled = false; try { toast('改备注失败，检查网络'); } catch (eN2) {} });
+        return;
+      }
       var cp = b.getAttribute('data-hb96-copy');
       if (cp) {
         try { toast(copyText(cp) ? '已复制 ' + cp : '复制失败，请手动选中'); } catch (e4) {}
