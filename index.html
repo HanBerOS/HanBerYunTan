@@ -16756,6 +16756,18 @@ setTimeout(tickScheduled, 3000);
   } catch (eRef) {}
   CloudStore.restoreSession().then(function (s) {
     session = s;
+    /* v9.101：刚切过服务器且目标服已有会话 → 直接进首页，不再卡在登录页 */
+    try {
+      var _sw = parseInt(localStorage.getItem('hb_switch_to') || '0', 10);
+      if (_sw) {
+        if (s && Date.now() - _sw < 20000 && /^#\/login/.test(location.hash || '')) {
+          localStorage.removeItem('hb_switch_to');
+          setTimeout(function () { location.hash = '#/'; }, 0);
+          return;
+        }
+        if (Date.now() - _sw >= 20000) localStorage.removeItem('hb_switch_to');
+      }
+    } catch (eSw) {}
     /* 冷启动深链回到原页面（requireLogin 记下的目标） */
     try {
       if (s && window._hbIntentHash && (location.hash === '#/login' || location.hash === '')) {
@@ -23211,13 +23223,9 @@ document.addEventListener('click', function (e) {
   }
   function switchTo(id) {
     if (id === hbServerId()) return;
+    /* v9.101：令牌按服务器隔离，切服不再抹掉对方会话——回到原服还是登录状态 */
     hbSetServer(id);
-    var hasSession = false;
-    try { hasSession = !!(localStorage.getItem(hbTokenKey())); } catch (e) {}
-    if (hasSession) {
-      try { CloudStore.logout(); } catch (e) {}
-      try { localStorage.removeItem(hbTokenKey()); localStorage.removeItem(hbRefreshKey()); } catch (e) {}
-    }
+    try { localStorage.setItem('hb_switch_to', String(Date.now())); } catch (e) {}
     try { location.hash = '#/login'; } catch (e) {}
     location.reload();
   }
