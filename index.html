@@ -213,7 +213,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.103';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.104';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -13390,10 +13390,10 @@ function renderSettings() {
     var petOn = (typeof deskPetVisible === 'function') ? deskPetVisible() : true;
     var voiceOn = (typeof voiceEnabled === 'function') ? voiceEnabled() : true;
     /* 桌宠声音设置：直接读 localStorage，不依赖桌宠模块是否已初始化 */
-    var petSndOn = true;
-    try { petSndOn = localStorage.getItem('hb_pet_sound') !== '0'; } catch (e) {}
-    var curTone = 'sweet';
-    try { curTone = localStorage.getItem('hb_pet_tone') || 'sweet'; } catch (e) {}
+    var petSndOn = false;
+    try { petSndOn = localStorage.getItem('hb_pet_sound') === '1'; } catch (e) {}
+    var curTone = 'calm';
+    try { curTone = localStorage.getItem('hb_pet_tone') || 'calm'; } catch (e) {}
     var TONE_LABELS = [['sweet', '甜美'], ['cute', '奶气'], ['calm', '温柔'], ['bright', '元气'], ['deep', '沉稳'], ['robot', '电子']];
     var toneOpts = TONE_LABELS.map(function (tn) {
       return '<option value="' + tn[0] + '"' + (curTone === tn[0] ? ' selected' : '') + '>' + tn[1] + '</option>';
@@ -13419,7 +13419,7 @@ function renderSettings() {
       + '<p style="font-size:12px;color:var(--ink-3);margin:6px 0 0">' + t('pet.voiceLangHint') + '</p></div>'
       + '<label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;font-weight:600;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">'
       + '<input type="checkbox" id="pet-sound-toggle"' + (petSndOn ? ' checked' : '') + ' style="width:18px;height:18px"> 🔊 ' + t('pet.sound') + '</label>'
-      + '<p style="font-size:12px;color:var(--ink-3);margin:8px 0 0">关掉后桌宠只弹气泡文字，不出声</p>'
+      + '<p style="font-size:12px;color:var(--ink-3);margin:8px 0 0">默认静音。打开后桌宠才会朗读气泡文字（已自动去掉表情和符号，音色可换）</p>'
       + '<div style="margin-top:12px"><div style="font-size:12px;color:var(--ink-3);margin-bottom:6px">' + t('pet.tone') + '</div>'
       + '<select id="pet-tone" style="width:100%;padding:8px 10px;border:1px solid #d6e0f5;border-radius:9px;font-size:14px;background:var(--card);color:var(--ink)">' + toneOpts + '</select>'
       + '<p style="font-size:12px;color:var(--ink-3);margin:6px 0 0">换一个音色会立刻试听一句；音色取自系统语音库，设备不同可选的嗓音略有差别</p></div>';
@@ -18857,10 +18857,14 @@ var TITLE_TIERS = [
     /* v8.26 桌宠朗读：默认静音（系统 TTS 原声太生硬，像机器人在耳边念稿），
      * 只出气泡文字；在设置里打开后才读，而且换柔一点的音色与参数。 */
     if (!petSoundOn()) return;
+    /* v9.104：朗读前先「洗干净」文本——emoji、颜文字、重复标点、链接一律不进 TTS，
+     * 系统语音把这些读成「笑脸」「波浪号」才是听着诡异的主因。 */
+    var say = petSpeakClean(txt);
+    if (!say) return;
     try {
       if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
         window.speechSynthesis.cancel();
-        var u = new SpeechSynthesisUtterance(txt);
+        var u = new SpeechSynthesisUtterance(say);
         var tone = petTone();
         u.lang = petVoiceBCP();
         u.rate = tone.rate; u.pitch = tone.pitch; u.volume = tone.vol;
@@ -18870,28 +18874,56 @@ var TITLE_TIERS = [
       }
     } catch (e) {}
   }
+  /* 朗读文本清洗：去掉表情/符号/网址，压掉重复标点，超长截断 */
+  function petSpeakClean(txt) {
+    var s = String(txt == null ? '' : txt);
+    try {
+      s = s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu, '');
+    } catch (e) {
+      s = s.replace(/[★☆♥♡→←↑↓✅❌🔊🎉🐾💕🎫📋🗂🔍✨❓❗]+/g, '');
+    }
+    s = s.replace(/https?:\/\/\S+/g, '')
+         .replace(/[\u3010\u3011\[\]（）()]/g, ' ')
+         .replace(/[~～]+/g, '，')
+         .replace(/[!！]{2,}/g, '！')
+         .replace(/[?？]{2,}/g, '？')
+         .replace(/[.。]{2,}/g, '。')
+         .replace(/[*_`#>|]+/g, '')
+         .replace(/\s+/g, ' ')
+         .trim();
+    /* 收尾：把「！，」「，。」这类拼接怪组合压掉，别让 TTS 读出停顿怪 */
+    s = s.replace(/([！？。!?])[，,、]+/g, '$1')
+         .replace(/[，,、]{2,}/g, '，')
+         .replace(/^[，,、\s]+/, '')
+         .replace(/[，,、]+$/, '')
+         .trim();
+    if (s.length > 80) s = s.slice(0, 80) + '…';
+    return s;
+  }
   window.hbPetSay = petSay;
-  /* 桌宠声音开关（默认开） */
-  /* v8.26 桌宠声音：默认开，音色在「设置 → 美术优化 → 桌宠」里选 */
+  /* 桌宠声音开关（v9.104 起默认静音：只有明确打开过 '1' 才出声） */
   function petSoundOn() {
-    try { return localStorage.getItem('hb_pet_sound') !== '0'; } catch (e) { return true; }
+    try { return localStorage.getItem('hb_pet_sound') === '1'; } catch (e) { return false; }
   }
   function petSetSound(on) {
     try { localStorage.setItem('hb_pet_sound', on ? '1' : '0'); } catch (e) {}
   }
-  /* 五套音色：同一个系统 TTS，用 pitch / rate / 首选音色 拉出不同性格 */
+  /* 六套音色：同一个系统 TTS，用 pitch / rate / 首选音色 拉出不同性格
+     v9.104：整体收敛音高与语速（原来 1.55/1.85 的尖细音、0.60 的过低音听着发毛），
+     默认音色改为「温柔」，语气起伏更小。 */
   var PET_TONES = [
-    { id: 'sweet',  label: t('pet.tone.sweet'), pitch: 1.55, rate: 1.12, vol: .34, voices: ['Ting-Ting', '婷婷', 'Mei-Jia', '美佳', 'Google 普通话'] },
-    { id: 'cute',   label: t('pet.tone.cute'), pitch: 1.85, rate: 1.20, vol: .30, voices: ['Mei-Jia', '美佳', 'Xiaoxiao', '晓晓', 'Ting-Ting'] },
-    { id: 'calm',   label: t('pet.tone.calm'), pitch: 1.28, rate: 1.00, vol: .34, voices: ['Huihui', '慧慧', 'Yaoyao', '瑶瑶', 'Ting-Ting'] },
-    { id: 'bright', label: t('pet.tone.bright'), pitch: 1.62, rate: 1.30, vol: .36, voices: ['Xiaoxiao', '晓晓', 'Ting-Ting', 'Mei-Jia'] },
-    { id: 'deep',   label: t('pet.tone.deep'), pitch: 0.85, rate: 0.95, vol: .36, voices: ['Li-Mu', '李牧', 'Yunxi', '云希', 'Kangkang', '康康'] },
-    { id: 'robot',  label: t('pet.tone.robot'), pitch: 0.60, rate: 1.35, vol: .32, voices: [] }
+    { id: 'sweet',  label: t('pet.tone.sweet'), pitch: 1.22, rate: 1.04, vol: .4, voices: ['Ting-Ting', '婷婷', 'Mei-Jia', '美佳', 'Google 普通话'] },
+    { id: 'cute',   label: t('pet.tone.cute'), pitch: 1.40, rate: 1.10, vol: .38, voices: ['Mei-Jia', '美佳', 'Xiaoxiao', '晓晓', 'Ting-Ting'] },
+    { id: 'calm',   label: t('pet.tone.calm'), pitch: 1.08, rate: 0.96, vol: .42, voices: ['Huihui', '慧慧', 'Yaoyao', '瑶瑶', 'Ting-Ting'] },
+    { id: 'bright', label: t('pet.tone.bright'), pitch: 1.30, rate: 1.14, vol: .4, voices: ['Xiaoxiao', '晓晓', 'Ting-Ting', 'Mei-Jia'] },
+    { id: 'deep',   label: t('pet.tone.deep'), pitch: 0.92, rate: 0.94, vol: .42, voices: ['Li-Mu', '李牧', 'Yunxi', '云希', 'Kangkang', '康康'] },
+    { id: 'robot',  label: t('pet.tone.robot'), pitch: 0.86, rate: 1.04, vol: .38, voices: [] }
   ];
   function petTone() {
-    var id = 'sweet';
-    try { id = localStorage.getItem('hb_pet_tone') || 'sweet'; } catch (e) {}
+    var id = 'calm';
+    try { id = localStorage.getItem('hb_pet_tone') || 'calm'; } catch (e) {}
     for (var i = 0; i < PET_TONES.length; i++) if (PET_TONES[i].id === id) return PET_TONES[i];
+    for (var k = 0; k < PET_TONES.length; k++) if (PET_TONES[k].id === 'calm') return PET_TONES[k];
     return PET_TONES[0];
   }
   function petToneSet(id) { try { localStorage.setItem('hb_pet_tone', id); } catch (e) {} }
