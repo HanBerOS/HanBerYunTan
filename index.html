@@ -15931,6 +15931,7 @@ document.addEventListener('change', function (e) {
     try { localStorage.setItem('hb_pet_tone', e.target.value); } catch (err) {}
     if (window.HBPET) window.HBPET.setTone(e.target.value);
     var petD3 = document.getElementById('desk-pet');
+    if (window.HBPET && !window.HBPET.soundOn()) { toast('音色已切换（当前静音，打开「桌宠声音」后才会朗读）'); return; }
     if (petD3 && (typeof petSay === 'function' || window.hbPetSay)) {
       (typeof petSay === 'function' ? petSay : window.hbPetSay)(petD3, '这个声音好听吗？', true);
     } else toast('音色已切换');
