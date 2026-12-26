@@ -213,7 +213,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.104';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.105';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -13392,6 +13392,8 @@ function renderSettings() {
     /* 桌宠声音设置：直接读 localStorage，不依赖桌宠模块是否已初始化 */
     var petSndOn = false;
     try { petSndOn = localStorage.getItem('hb_pet_sound') === '1'; } catch (e) {}
+    var petSndAuto = false;
+    try { petSndAuto = localStorage.getItem('hb_pet_sound_auto') === '1'; } catch (e) {}
     var curTone = 'calm';
     try { curTone = localStorage.getItem('hb_pet_tone') || 'calm'; } catch (e) {}
     var TONE_LABELS = [['sweet', '甜美'], ['cute', '奶气'], ['calm', '温柔'], ['bright', '元气'], ['deep', '沉稳'], ['robot', '电子']];
@@ -13422,7 +13424,11 @@ function renderSettings() {
       + '<p style="font-size:12px;color:var(--ink-3);margin:8px 0 0">默认静音。打开后桌宠才会朗读气泡文字（已自动去掉表情和符号，音色可换）</p>'
       + '<div style="margin-top:12px"><div style="font-size:12px;color:var(--ink-3);margin-bottom:6px">' + t('pet.tone') + '</div>'
       + '<select id="pet-tone" style="width:100%;padding:8px 10px;border:1px solid #d6e0f5;border-radius:9px;font-size:14px;background:var(--card);color:var(--ink)">' + toneOpts + '</select>'
-      + '<p style="font-size:12px;color:var(--ink-3);margin:6px 0 0">换一个音色会立刻试听一句；音色取自系统语音库，设备不同可选的嗓音略有差别</p></div>';
+      + '<p style="font-size:12px;color:var(--ink-3);margin:6px 0 0">换一个音色会立刻试听一句；音色取自系统语音库，设备不同可选的嗓音略有差别</p></div>'
+      + '<label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;font-weight:600;margin-top:12px">'
+      + '<input type="checkbox" id="pet-sound-auto-toggle"' + (petSndAuto ? ' checked' : '') + ' style="width:18px;height:18px"> '
+      + '🗣 朗读宠物自己溜达时的气泡</label>'
+      + '<p style="font-size:12px;color:var(--ink-3);margin:8px 0 0">默认关：它自己走来走去时只弹文字不出声，只有你点它 / 跟它语音对话时才开口。</p>';
     /* 宠物恋爱模式开关 */
     var rd = hbRelData();
     petBox.innerHTML += '<label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;font-weight:600;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">'
@@ -15925,6 +15931,11 @@ document.addEventListener('change', function (e) {
     } else if (petD2 && (typeof petSay === 'function' || window.hbPetSay)) {
       (typeof petSay === 'function' ? petSay : window.hbPetSay)(petD2, '声音打开啦', true);
     }
+    return;
+  }
+  if (e.target.id === 'pet-sound-auto-toggle') {
+    try { localStorage.setItem('hb_pet_sound_auto', e.target.checked ? '1' : '0'); } catch (err) {}
+    toast(e.target.checked ? '它自己溜达时也会小声说话了' : '它自己溜达时只弹文字，不出声');
     return;
   }
   if (e.target.id === 'pet-tone') {
@@ -18845,7 +18856,7 @@ var TITLE_TIERS = [
     setTimeout(function () { nextBehavior(d); }, bh.dur + Math.random() * 700);
   }
   /* 说话：气泡 + 语音朗读 + 同步对话面板（noPanel=true 时面板已由调用方写入） */
-  function petSay(d, txt, noPanel) {
+  function petSay(d, txt, noPanel, opts) {
     if (!d) d = document.getElementById('desk-pet');
     var b = d ? d.querySelector('#desk-pet-bubble') : null;
     if (b) {
@@ -18858,22 +18869,33 @@ var TITLE_TIERS = [
     /* v8.26 桌宠朗读：默认静音（系统 TTS 原声太生硬，像机器人在耳边念稿），
      * 只出气泡文字；在设置里打开后才读，而且换柔一点的音色与参数。 */
     if (!petSoundOn()) return;
+    /* v9.105：宠物自己溜达时冒的随机气泡不再开口，只有你逗它 / 语音对话才出声，
+     * 否则它会时不时在你背后自己念一句，很吓人。要它就念，在设置里单独打开。 */
+    if (opts && opts.auto && !petSoundAutoOn()) return;
     /* v9.104：朗读前先「洗干净」文本——emoji、颜文字、重复标点、链接一律不进 TTS，
      * 系统语音把这些读成「笑脸」「波浪号」才是听着诡异的主因。 */
     var say = petSpeakClean(txt);
     if (!say) return;
+    /* v9.105：文本里只要有中日文，就强制中文音色。
+     * 之前如果「宠物语音语言」被设成英/日/阿等，系统会拿外语嗓音念中文，腔调极其诡异。 */
+    var bcp = petVoiceBCP();
+    if (/[\u3400-\u9FFF\u3040-\u30FF]/.test(say)) bcp = 'zh-CN';
     try {
       if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
         window.speechSynthesis.cancel();
         var u = new SpeechSynthesisUtterance(say);
         var tone = petTone();
-        u.lang = petVoiceBCP();
+        u.lang = bcp;
         u.rate = tone.rate; u.pitch = tone.pitch; u.volume = tone.vol;
-        var v = petPickVoice(tone);
+        var v = petPickVoice(tone, bcp);
         if (v) u.voice = v;
         window.speechSynthesis.speak(u);
       }
     } catch (e) {}
+  }
+  /* 「朗读宠物自己溜达时的自动气泡」——默认关，只有显式打开才读 */
+  function petSoundAutoOn() {
+    try { return localStorage.getItem('hb_pet_sound_auto') === '1'; } catch (e) { return false; }
   }
   /* 朗读文本清洗：去掉表情/符号/网址，压掉重复标点，超长截断 */
   function petSpeakClean(txt) {
@@ -18913,12 +18935,12 @@ var TITLE_TIERS = [
      v9.104：整体收敛音高与语速（原来 1.55/1.85 的尖细音、0.60 的过低音听着发毛），
      默认音色改为「温柔」，语气起伏更小。 */
   var PET_TONES = [
-    { id: 'sweet',  label: t('pet.tone.sweet'), pitch: 1.22, rate: 1.04, vol: .4, voices: ['Ting-Ting', '婷婷', 'Mei-Jia', '美佳', 'Google 普通话'] },
-    { id: 'cute',   label: t('pet.tone.cute'), pitch: 1.40, rate: 1.10, vol: .38, voices: ['Mei-Jia', '美佳', 'Xiaoxiao', '晓晓', 'Ting-Ting'] },
-    { id: 'calm',   label: t('pet.tone.calm'), pitch: 1.08, rate: 0.96, vol: .42, voices: ['Huihui', '慧慧', 'Yaoyao', '瑶瑶', 'Ting-Ting'] },
-    { id: 'bright', label: t('pet.tone.bright'), pitch: 1.30, rate: 1.14, vol: .4, voices: ['Xiaoxiao', '晓晓', 'Ting-Ting', 'Mei-Jia'] },
-    { id: 'deep',   label: t('pet.tone.deep'), pitch: 0.92, rate: 0.94, vol: .42, voices: ['Li-Mu', '李牧', 'Yunxi', '云希', 'Kangkang', '康康'] },
-    { id: 'robot',  label: t('pet.tone.robot'), pitch: 0.86, rate: 1.04, vol: .38, voices: [] }
+    { id: 'sweet',  label: t('pet.tone.sweet'), pitch: 1.18, rate: 1.02, vol: .34, voices: ['Ting-Ting', '婷婷', 'Mei-Jia', '美佳', 'Google 普通话'] },
+    { id: 'cute',   label: t('pet.tone.cute'), pitch: 1.30, rate: 1.04, vol: .32, voices: ['Mei-Jia', '美佳', 'Xiaoxiao', '晓晓', 'Ting-Ting'] },
+    { id: 'calm',   label: t('pet.tone.calm'), pitch: 1.02, rate: 0.94, vol: .36, voices: ['Huihui', '慧慧', 'Yaoyao', '瑶瑶', 'Ting-Ting'] },
+    { id: 'bright', label: t('pet.tone.bright'), pitch: 1.24, rate: 1.06, vol: .34, voices: ['Xiaoxiao', '晓晓', 'Ting-Ting', 'Mei-Jia'] },
+    { id: 'deep',   label: t('pet.tone.deep'), pitch: 0.94, rate: 0.92, vol: .36, voices: ['Li-Mu', '李牧', 'Yunxi', '云希', 'Kangkang', '康康'] },
+    { id: 'robot',  label: t('pet.tone.robot'), pitch: 0.90, rate: 1.00, vol: .34, voices: [] }
   ];
   function petTone() {
     var id = 'calm';
@@ -18936,12 +18958,12 @@ var TITLE_TIERS = [
         （常常是英语音色）来读中文。
      新逻辑：语言正确 > 音色性格。逐层收敛，只要系统装了这门语言，就一定选到同语言音色。 */
   var PET_VOICE_FALLBACK = ['婷婷', 'Ting-Ting', 'Mei-Jia', '美佳', 'Huihui', '慧慧', 'Yaoyao', '瑶瑶', 'Google 普通话'];
-  function petPickVoice(tone) {
+  function petPickVoice(tone, bcpOverride) {
     var t = tone || petTone();
     try {
       var vs = window.speechSynthesis.getVoices() || [];
       if (!vs.length) return null;
-      var bcp = String(petVoiceBCP() || 'zh-CN');
+      var bcp = String(bcpOverride || petVoiceBCP() || 'zh-CN');
       var bcpLow = bcp.toLowerCase().replace('_', '-');
       var base = bcpLow.split('-')[0];
       var pref = t.voices || [];
@@ -18994,7 +19016,7 @@ var TITLE_TIERS = [
     if (document.getElementById('desk-pet') !== d) return;
     if (!d._dragging && !d._listening && (!_petChatBuilt || !document.getElementById('pet-chat'))) {
       var pool = petSayPool();
-      petSay(d, pool[Math.floor(Math.random() * pool.length)]);
+      petSay(d, pool[Math.floor(Math.random() * pool.length)], false, { auto: true });
     }
     var lv = petLevel();
     var gap = Math.max(15000, 70000 - lv * 3000);
