@@ -213,7 +213,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.106';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.107';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -13394,14 +13394,9 @@ function renderSettings() {
     try { petSndOn = localStorage.getItem('hb_pet_sound') === '1'; } catch (e) {}
     var petSndAuto = false;
     try { petSndAuto = localStorage.getItem('hb_pet_sound_auto') === '1'; } catch (e) {}
-    var petSpeakOn = false;
-    try { petSpeakOn = localStorage.getItem('hb_pet_voice') === '1'; } catch (e) {}
     var curTone = 'calm';
     try { curTone = localStorage.getItem('hb_pet_tone') || 'calm'; } catch (e) {}
     var TONE_LABELS = [['sweet', '甜美'], ['cute', '奶气'], ['calm', '温柔'], ['bright', '元气'], ['deep', '沉稳'], ['robot', '电子']];
-    var toneOpts = TONE_LABELS.map(function (tn) {
-      return '<option value="' + tn[0] + '"' + (curTone === tn[0] ? ' selected' : '') + '>' + tn[1] + '</option>';
-    }).join('');
     /* 桌宠模块可能还没执行到（或在自己的作用域里），这里全部 typeof 兜底，
      * 否则一次 ReferenceError 就把整页设置打空（v8.26 之前就是这个症状） */
     var pvLang = 'zh';
@@ -13423,14 +13418,7 @@ function renderSettings() {
       + '<p style="font-size:12px;color:var(--ink-3);margin:6px 0 0">' + t('pet.voiceLangHint') + '</p></div>'
       + '<label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;font-weight:600;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">'
       + '<input type="checkbox" id="pet-sound-toggle"' + (petSndOn ? ' checked' : '') + ' style="width:18px;height:18px"> 🔊 ' + t('pet.sound') + '</label>'
-      + '<p style="font-size:12px;color:var(--ink-3);margin:8px 0 0">默认静音。打开后桌宠只回你一声很轻的「叮咚」提示音，<b>不念文字</b>（不念就没有怪腔调）。</p>'
-      + '<label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;font-weight:600;margin-top:10px">'
-      + '<input type="checkbox" id="pet-speak-toggle"' + (petSpeakOn ? ' checked' : '') + ' style="width:18px;height:18px"> '
-      + '🗣 人声朗读气泡（系统语音）</label>'
-      + '<p style="font-size:12px;color:var(--ink-3);margin:8px 0 0">默认关。用的是系统自带语音，中文嗓音念短句天生偏机械，觉得怪就保持关闭。</p>'
-      + '<div style="margin-top:12px"><div style="font-size:12px;color:var(--ink-3);margin-bottom:6px">' + t('pet.tone') + '</div>'
-      + '<select id="pet-tone" style="width:100%;padding:8px 10px;border:1px solid #d6e0f5;border-radius:9px;font-size:14px;background:var(--card);color:var(--ink)">' + toneOpts + '</select>'
-      + '<p style="font-size:12px;color:var(--ink-3);margin:6px 0 0">音色只影响提示音的高低；打开「人声朗读」后才是真人嗓（此时换音色会试听一句）。</p></div>'
+      + '<p style="font-size:12px;color:var(--ink-3);margin:8px 0 0">默认静音。打开后桌宠用<b>预先录好的真人语音</b>说话（不是系统合成音，不会有机械腔）；没录音的临时内容只回一声「叮咚」。</p>'
       + '<label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;font-weight:600;margin-top:12px">'
       + '<input type="checkbox" id="pet-sound-auto-toggle"' + (petSndAuto ? ' checked' : '') + ' style="width:18px;height:18px"> '
       + '🗣 朗读宠物自己溜达时的气泡</label>'
@@ -15932,7 +15920,6 @@ document.addEventListener('change', function (e) {
     if (window.HBPET) window.HBPET.setSound(e.target.checked);
     var petD2 = document.getElementById('desk-pet');
     if (!e.target.checked) {
-      try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (err) {}
       toast('桌宠声音已关闭');
     } else if (petD2 && (typeof petSay === 'function' || window.hbPetSay)) {
       try { if (typeof petChime === 'function') petChime(); } catch (err) {}
@@ -15943,25 +15930,6 @@ document.addEventListener('change', function (e) {
   if (e.target.id === 'pet-sound-auto-toggle') {
     try { localStorage.setItem('hb_pet_sound_auto', e.target.checked ? '1' : '0'); } catch (err) {}
     toast(e.target.checked ? '它自己溜达时也会小声说话了' : '它自己溜达时只弹文字，不出声');
-    return;
-  }
-  if (e.target.id === 'pet-speak-toggle') {
-    try { localStorage.setItem('hb_pet_voice', e.target.checked ? '1' : '0'); } catch (err) {}
-    if (!e.target.checked) { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (err) {} }
-    toast(e.target.checked ? '人声朗读已打开（觉得怪就再关掉）' : '已切回轻提示音，不念文字了');
-    return;
-  }
-  if (e.target.id === 'pet-tone') {
-    try { localStorage.setItem('hb_pet_tone', e.target.value); } catch (err) {}
-    if (window.HBPET) window.HBPET.setTone(e.target.value);
-    var petD3 = document.getElementById('desk-pet');
-    if (window.HBPET && !window.HBPET.soundOn()) { toast('音色已切换（当前静音，打开「桌宠声音」后才会响）'); return; }
-    var speakOn = false;
-    try { speakOn = localStorage.getItem('hb_pet_voice') === '1'; } catch (err) {}
-    if (!speakOn) { toast('音色已切换（当前是轻提示音，音高会跟着变）'); return; }
-    if (petD3 && (typeof petSay === 'function' || window.hbPetSay)) {
-      (typeof petSay === 'function' ? petSay : window.hbPetSay)(petD3, '这个声音好听吗？', true);
-    } else toast('音色已切换');
     return;
   }
   if (e.target.id === 'pet-voice-lang') {
@@ -18888,35 +18856,85 @@ var TITLE_TIERS = [
     /* v9.105：宠物自己溜达时冒的随机气泡不再开口，只有你逗它 / 语音对话才出声，
      * 否则它会时不时在你背后自己念一句，很吓人。要它就念，在设置里单独打开。 */
     if (opts && opts.auto && !petSoundAutoOn()) return;
-    /* v9.104：朗读前先「洗干净」文本——emoji、颜文字、重复标点、链接一律不进 TTS，
-     * 系统语音把这些读成「笑脸」「波浪号」才是听着诡异的主因。 */
     var say = petSpeakClean(txt);
     if (!say) return;
-    /* v9.106：默认出「非人声」的轻提示音（两个柔和正弦音符），根本不动系统 TTS。
-     * 用户三轮反馈「声音很诡异」，结论是人声 TTS 这条路本身不适合桌宠：
-     * 系统中文嗓音念短萌句天生机械，怎么调参都像机器人在耳边念稿。
-     * 只有显式打开「人声朗读」才走下面的 TTS 分支。 */
-    if (!petVoiceOn()) { petChime(); return; }
-    /* v9.105：文本里只要有中日文，就强制中文音色。
-     * 之前如果「宠物语音语言」被设成英/日/阿等，系统会拿外语嗓音念中文，腔调极其诡异。 */
-    var bcp = petVoiceBCP();
-    if (/[\u3400-\u9FFF\u3040-\u30FF]/.test(say)) bcp = 'zh-CN';
-    try {
-      if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
-        window.speechSynthesis.cancel();
-        var u = new SpeechSynthesisUtterance(say);
-        var tone = petTone();
-        u.lang = bcp;
-        u.rate = tone.rate; u.pitch = tone.pitch; u.volume = tone.vol;
-        var v = petPickVoice(tone, bcp);
-        if (v) u.voice = v;
-        window.speechSynthesis.speak(u);
-      }
-    } catch (e) {}
+    /* v9.107：彻底删除系统 TTS。用户在 v9.104/v9.105/v9.106 三轮之后仍说
+     * 「女版奥创 / 威震天 / 贾维斯」——系统合成音（尤其 Apple 那批 Eddy/Flo/Reed/
+     * Grandma 之流的拟人腔）念中文短句就是这种反派 AI 味，调参救不回来。
+     * 现在只播「预先录好的真人语音」（Azure 晓晓神经网络音，存 petvoice/zh/*.mp3），
+     * 命中台词就播真人声；没录音的临时文本（AI 自由回答、动态数字）只出「叮咚」提示音，
+     * 保证页面上再也不会冒出任何合成人声。 */
+    if (!petPlayRec(say)) petChime();
   }
-  /* v9.106 人声朗读开关：默认关。关着时桌宠只用「轻提示音」应你 */
-  function petVoiceOn() {
-    try { return localStorage.getItem('hb_pet_voice') === '1'; } catch (e) { return false; }
+  /* v9.107 预录真人语音表：清洗后的台词 → mp3。没收录的文本不发声（只出提示音） */
+  var PET_AUDIO_MAP = {
+    "主人好呀": "petvoice/zh/01.mp3",
+    "今天也要加油哦！": "petvoice/zh/02.mp3",
+    "我去溜达一圈": "petvoice/zh/03.mp3",
+    "摸摸头！": "petvoice/zh/04.mp3",
+    "你在看我吗": "petvoice/zh/05.mp3",
+    "主人今天也要加油哦": "petvoice/zh/06.mp3",
+    "要不要去任务页赚点金币？": "petvoice/zh/07.mp3",
+    "听说今天有人发了新帖！": "petvoice/zh/08.mp3",
+    "你的等级好高呀，夸夸你！": "petvoice/zh/09.mp3",
+    "我发现了个好玩的话题": "petvoice/zh/10.mp3",
+    "记得去商店看看新皮肤！": "petvoice/zh/11.mp3",
+    "主人辛苦了，休息一下再战！": "petvoice/zh/12.mp3",
+    "双击我可以语音控制哦": "petvoice/zh/13.mp3",
+    "我能感觉到你越来越厉害了！": "petvoice/zh/14.mp3",
+    "试试对我说\"打开商店\"？": "petvoice/zh/15.mp3",
+    "\"今天天气怎么样\"也可以问我": "petvoice/zh/16.mp3",
+    "\"新闻热点\"我也知道！": "petvoice/zh/17.mp3",
+    "我已经学会好多动作啦！": "petvoice/zh/18.mp3",
+    "等级越高，我越聪明！": "petvoice/zh/19.mp3",
+    "主人，你是我见过最棒的人！": "petvoice/zh/20.mp3",
+    "为什么程序员分不清万圣节和圣诞节？因为 Oct 31 == Dec 25。": "petvoice/zh/21.mp3",
+    "鱼为什么生活在水里？因为岸上有猫。": "petvoice/zh/22.mp3",
+    "一只小熊问妈妈：\"我是怎么来的？\"妈妈说：\"你是照哈哈镜来的！\"": "petvoice/zh/23.mp3",
+    "为什么数学书总是很忧伤？因为它有太多问题。": "petvoice/zh/24.mp3",
+    "老板问我为什么总迟到，我说因为地球转得太慢了。": "petvoice/zh/25.mp3",
+    "程序员最讨厌的两件事：别人不写注释，别人写的注释。": "petvoice/zh/26.mp3",
+    "为什么猪不能踢足球？因为它一碰球就\"拱\"出去了！": "petvoice/zh/27.mp3",
+    "我买了一台空气净化器，结果它说自己是\"清净器\"……": "petvoice/zh/28.mp3",
+    "有一只蜗牛摔倒了，起来后说：\"我没事，就是有点慢。\"": "petvoice/zh/29.mp3",
+    "为什么篮球场总是很挤？因为大家都想\"投\"奔理想。": "petvoice/zh/30.mp3",
+    "熊猫的愿望：拍一张彩色照片。": "petvoice/zh/31.mp3",
+    "为什么手机要带充电器？因为\"机\"不可失！": "petvoice/zh/32.mp3",
+    "我告诉宠物要减肥，它回我一句：\"汪\"！": "petvoice/zh/33.mp3",
+    "章鱼有三颗心脏，血液是蓝色的。": "petvoice/zh/34.mp3",
+    "蜜蜂的嗡嗡声来自每秒 200 次扇动翅膀。": "petvoice/zh/35.mp3",
+    "人的胃酸酸性很强，能溶解小金属片。": "petvoice/zh/36.mp3",
+    "地球绕太阳一圈，其实不用整整一年。": "petvoice/zh/37.mp3",
+    "香蕉是浆果，草莓反而不是浆果。": "petvoice/zh/38.mp3",
+    "你的大脑在你睡着时，比白天更活跃。": "petvoice/zh/39.mp3",
+    "袋鼠不会倒退着走。": "petvoice/zh/40.mp3",
+    "水滴不一定是圆的，在太空它是球形的。": "petvoice/zh/41.mp3",
+    "主人超棒！我要给你点个赞": "petvoice/zh/42.mp3",
+    "哇，主人今天状态拉满！": "petvoice/zh/43.mp3",
+    "你帅你说了算，我都听你的！": "petvoice/zh/44.mp3",
+    "主人这么厉害，我也要加油变强！": "petvoice/zh/45.mp3",
+    "我现在心情超好，因为看到主人啦！": "petvoice/zh/46.mp3",
+    "有点小困…不过陪主人聊天就不困了！": "petvoice/zh/47.mp3",
+    "我在想，今天主人会给我讲什么有趣的事呢？": "petvoice/zh/48.mp3",
+    "我在呢": "petvoice/zh/49.mp3"
+  };
+  var _petRecAudio = null;
+  function petPlayRec(say) {
+    var f = PET_AUDIO_MAP[say];
+    if (!f) return false;
+    try {
+      if (!_petRecAudio) {
+        _petRecAudio = new Audio();
+        _petRecAudio.preload = 'auto';
+      }
+      _petRecAudio.pause();
+      _petRecAudio.src = f;
+      _petRecAudio.volume = 0.9;
+      _petRecAudio.currentTime = 0;
+      var pr = _petRecAudio.play();
+      if (pr && pr.catch) pr.catch(function () {});
+      return true;
+    } catch (e) { return false; }
   }
   /* v9.106 非人声轻提示音：两个柔和正弦音符（约 0.24s），音量压到刚好听得见，
      不念任何文字，所以不存在「腔调怪」的问题。同一套音色档位只微调音高。 */
@@ -19057,7 +19075,6 @@ var TITLE_TIERS = [
   /* 给设置面板用的出口 */
   /* v8.74：语音包在 Chrome 里是异步加载的（实测要几秒才凑齐 180 个），
      提前碰一次 getVoices() 触发加载，第一次说话时就不会因为列表为空而落到系统默认音色 */
-  try { window.speechSynthesis && window.speechSynthesis.getVoices(); } catch (e) {}
   window.HBPET = { soundOn: petSoundOn, setSound: petSetSound, tones: PET_TONES, tone: petTone, setTone: petToneSet,
                    bcp: petVoiceBCP, pickVoice: petPickVoice, voices: function () { try { return window.speechSynthesis.getVoices() || []; } catch (e) { return []; } } };
   /* 主动说话：等级越高间隔越短 */
