@@ -213,7 +213,7 @@ if (window.top !== window.self) { window.top.location = window.self.location; }
 </script>
 <script>
 /* ===== 版本号唯一来源：以后只改这两行 ===== */
-window.HB_VERSION = '9.105';            /* 数字版，用于页脚显示 */
+window.HB_VERSION = '9.106';            /* 数字版，用于页脚显示 */
 window.HB_VER     = 'HanBerOS ' + window.HB_VERSION;
 window.HB_BUILD   = 'v' + window.HB_VERSION;  /* 缓存失效用的构建号 */
 </script>
@@ -13394,6 +13394,8 @@ function renderSettings() {
     try { petSndOn = localStorage.getItem('hb_pet_sound') === '1'; } catch (e) {}
     var petSndAuto = false;
     try { petSndAuto = localStorage.getItem('hb_pet_sound_auto') === '1'; } catch (e) {}
+    var petSpeakOn = false;
+    try { petSpeakOn = localStorage.getItem('hb_pet_voice') === '1'; } catch (e) {}
     var curTone = 'calm';
     try { curTone = localStorage.getItem('hb_pet_tone') || 'calm'; } catch (e) {}
     var TONE_LABELS = [['sweet', '甜美'], ['cute', '奶气'], ['calm', '温柔'], ['bright', '元气'], ['deep', '沉稳'], ['robot', '电子']];
@@ -13421,10 +13423,14 @@ function renderSettings() {
       + '<p style="font-size:12px;color:var(--ink-3);margin:6px 0 0">' + t('pet.voiceLangHint') + '</p></div>'
       + '<label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;font-weight:600;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">'
       + '<input type="checkbox" id="pet-sound-toggle"' + (petSndOn ? ' checked' : '') + ' style="width:18px;height:18px"> 🔊 ' + t('pet.sound') + '</label>'
-      + '<p style="font-size:12px;color:var(--ink-3);margin:8px 0 0">默认静音。打开后桌宠才会朗读气泡文字（已自动去掉表情和符号，音色可换）</p>'
+      + '<p style="font-size:12px;color:var(--ink-3);margin:8px 0 0">默认静音。打开后桌宠只回你一声很轻的「叮咚」提示音，<b>不念文字</b>（不念就没有怪腔调）。</p>'
+      + '<label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;font-weight:600;margin-top:10px">'
+      + '<input type="checkbox" id="pet-speak-toggle"' + (petSpeakOn ? ' checked' : '') + ' style="width:18px;height:18px"> '
+      + '🗣 人声朗读气泡（系统语音）</label>'
+      + '<p style="font-size:12px;color:var(--ink-3);margin:8px 0 0">默认关。用的是系统自带语音，中文嗓音念短句天生偏机械，觉得怪就保持关闭。</p>'
       + '<div style="margin-top:12px"><div style="font-size:12px;color:var(--ink-3);margin-bottom:6px">' + t('pet.tone') + '</div>'
       + '<select id="pet-tone" style="width:100%;padding:8px 10px;border:1px solid #d6e0f5;border-radius:9px;font-size:14px;background:var(--card);color:var(--ink)">' + toneOpts + '</select>'
-      + '<p style="font-size:12px;color:var(--ink-3);margin:6px 0 0">换一个音色会立刻试听一句；音色取自系统语音库，设备不同可选的嗓音略有差别</p></div>'
+      + '<p style="font-size:12px;color:var(--ink-3);margin:6px 0 0">音色只影响提示音的高低；打开「人声朗读」后才是真人嗓（此时换音色会试听一句）。</p></div>'
       + '<label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;font-weight:600;margin-top:12px">'
       + '<input type="checkbox" id="pet-sound-auto-toggle"' + (petSndAuto ? ' checked' : '') + ' style="width:18px;height:18px"> '
       + '🗣 朗读宠物自己溜达时的气泡</label>'
@@ -15929,7 +15935,8 @@ document.addEventListener('change', function (e) {
       try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (err) {}
       toast('桌宠声音已关闭');
     } else if (petD2 && (typeof petSay === 'function' || window.hbPetSay)) {
-      (typeof petSay === 'function' ? petSay : window.hbPetSay)(petD2, '声音打开啦', true);
+      try { if (typeof petChime === 'function') petChime(); } catch (err) {}
+      (typeof petSay === 'function' ? petSay : window.hbPetSay)(petD2, '我在呢', true);
     }
     return;
   }
@@ -15938,11 +15945,20 @@ document.addEventListener('change', function (e) {
     toast(e.target.checked ? '它自己溜达时也会小声说话了' : '它自己溜达时只弹文字，不出声');
     return;
   }
+  if (e.target.id === 'pet-speak-toggle') {
+    try { localStorage.setItem('hb_pet_voice', e.target.checked ? '1' : '0'); } catch (err) {}
+    if (!e.target.checked) { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (err) {} }
+    toast(e.target.checked ? '人声朗读已打开（觉得怪就再关掉）' : '已切回轻提示音，不念文字了');
+    return;
+  }
   if (e.target.id === 'pet-tone') {
     try { localStorage.setItem('hb_pet_tone', e.target.value); } catch (err) {}
     if (window.HBPET) window.HBPET.setTone(e.target.value);
     var petD3 = document.getElementById('desk-pet');
-    if (window.HBPET && !window.HBPET.soundOn()) { toast('音色已切换（当前静音，打开「桌宠声音」后才会朗读）'); return; }
+    if (window.HBPET && !window.HBPET.soundOn()) { toast('音色已切换（当前静音，打开「桌宠声音」后才会响）'); return; }
+    var speakOn = false;
+    try { speakOn = localStorage.getItem('hb_pet_voice') === '1'; } catch (err) {}
+    if (!speakOn) { toast('音色已切换（当前是轻提示音，音高会跟着变）'); return; }
     if (petD3 && (typeof petSay === 'function' || window.hbPetSay)) {
       (typeof petSay === 'function' ? petSay : window.hbPetSay)(petD3, '这个声音好听吗？', true);
     } else toast('音色已切换');
@@ -18876,6 +18892,11 @@ var TITLE_TIERS = [
      * 系统语音把这些读成「笑脸」「波浪号」才是听着诡异的主因。 */
     var say = petSpeakClean(txt);
     if (!say) return;
+    /* v9.106：默认出「非人声」的轻提示音（两个柔和正弦音符），根本不动系统 TTS。
+     * 用户三轮反馈「声音很诡异」，结论是人声 TTS 这条路本身不适合桌宠：
+     * 系统中文嗓音念短萌句天生机械，怎么调参都像机器人在耳边念稿。
+     * 只有显式打开「人声朗读」才走下面的 TTS 分支。 */
+    if (!petVoiceOn()) { petChime(); return; }
     /* v9.105：文本里只要有中日文，就强制中文音色。
      * 之前如果「宠物语音语言」被设成英/日/阿等，系统会拿外语嗓音念中文，腔调极其诡异。 */
     var bcp = petVoiceBCP();
@@ -18890,6 +18911,34 @@ var TITLE_TIERS = [
         var v = petPickVoice(tone, bcp);
         if (v) u.voice = v;
         window.speechSynthesis.speak(u);
+      }
+    } catch (e) {}
+  }
+  /* v9.106 人声朗读开关：默认关。关着时桌宠只用「轻提示音」应你 */
+  function petVoiceOn() {
+    try { return localStorage.getItem('hb_pet_voice') === '1'; } catch (e) { return false; }
+  }
+  /* v9.106 非人声轻提示音：两个柔和正弦音符（约 0.24s），音量压到刚好听得见，
+     不念任何文字，所以不存在「腔调怪」的问题。同一套音色档位只微调音高。 */
+  function petChime() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!window._petAC) window._petAC = new AC();
+      var ac = window._petAC;
+      if (ac.state === 'suspended') { try { ac.resume(); } catch (e) {} }
+      var t0 = ac.currentTime + 0.01;
+      var f = 540 * (petTone().pitch || 1);
+      var seq = [[f, 0], [f * 1.335, 0.10]];
+      for (var i = 0; i < seq.length; i++) {
+        var o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(seq[i][0], t0 + seq[i][1]);
+        g.gain.setValueAtTime(0.0001, t0 + seq[i][1]);
+        g.gain.linearRampToValueAtTime(0.038, t0 + seq[i][1] + 0.018);
+        g.gain.exponentialRampToValueAtTime(0.0005, t0 + seq[i][1] + 0.19);
+        o.connect(g); g.connect(ac.destination);
+        o.start(t0 + seq[i][1]); o.stop(t0 + seq[i][1] + 0.22);
       }
     } catch (e) {}
   }
